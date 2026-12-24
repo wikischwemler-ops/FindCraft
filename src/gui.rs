@@ -137,6 +137,19 @@ fn fonts(ctx: &egui::Context) {
     ctx.set_fonts(f);
 }
 
+/// The panel below the results. egui takes the height of the content as the new height of the
+/// panel; the content gets a fixed frame instead, so only dragging changes the height.
+fn preview_panel(ctx: &egui::Context, start: f32, h: f32, add: impl FnOnce(&mut egui::Ui)) -> egui::Rect {
+    let look = egui::Frame::new().fill(CARD).stroke(egui::Stroke::new(1.0_f32, BORDER)).inner_margin(10);
+    egui::TopBottomPanel::bottom("preview").resizable(true).default_height(start).height_range(50.0..=(h * 0.6).max(51.0)).frame(look).show(ctx, |ui| {
+        let frame = ui.available_rect_before_wrap();
+        ui.allocate_rect(frame, egui::Sense::hover());
+        let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(frame));
+        inner.shrink_clip_rect(frame);
+        add(&mut inner);
+    }).response.rect
+}
+
 impl App {
     fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
         let ctx = &cc.egui_ctx;
@@ -1450,7 +1463,7 @@ impl App {
         let mut act = None;
         let h = ctx.screen_rect().height();
         let start = if self.set.preview_height > 0.0 { self.set.preview_height } else { h * 0.28 };
-        let panel = egui::TopBottomPanel::bottom("preview").resizable(true).default_height(start).height_range(50.0..=(h * 0.6).max(51.0)).frame(egui::Frame::new().fill(CARD).stroke(egui::Stroke::new(1.0_f32, BORDER)).inner_margin(10)).show(ctx, |ui| {
+        let edge = preview_panel(ctx, start, h, |ui| {
             self::row(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let tip = t("Vorschau schließen. Doppelklick auf einen Treffer öffnet sie wieder.", "Close the preview. Double-click a hit to open it again.");
@@ -1481,7 +1494,9 @@ impl App {
             ui.spacing_mut().scroll.handle_min_length = 20.0;
             ui.add_space(4.0);
             ui.spacing_mut().item_spacing.y = 1.0; // also used to count the visible rows
-            egui::ScrollArea::both().min_scrolled_height(0.0).id_salt(&path).auto_shrink(false).show_rows(ui, 17.0, lines.len(), |ui, range| {
+            let more = is_hit && hit.count > lines.len() as u64 && ui.available_height() > 60.0;
+            let room = ui.available_height() - if more { 24.0 } else { 0.0 };
+            egui::ScrollArea::both().max_height(room).min_scrolled_height(0.0).id_salt(&path).auto_shrink(false).show_rows(ui, 17.0, lines.len(), |ui, range| {
                 for l in &lines[range] {
                     ui.horizontal(|ui| {
                         ui.add(egui::Label::new(RichText::new(format!("{:>6}", l.number)).font(font.clone()).color(MUTED)).selectable(false));
@@ -1489,12 +1504,11 @@ impl App {
                     });
                 }
             });
-            if is_hit && hit.count > lines.len() as u64 {
+            if more {
                 ui.label(RichText::new(t("Es gibt weitere Fundstellen.", "There are more matches.")).color(MUTED));
             }
         });
         // Grip on the upper edge: drag to change the height.
-        let edge = panel.response.rect;
         let near = ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| (p.y - edge.top()).abs() < 7.0 && edge.x_range().contains(p.x));
         let grip = egui::Rect::from_center_size([edge.center().x, edge.top() + 5.0].into(), [54.0, 4.0].into());
         ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("grip"))).rect_filled(grip, 2.0, if near { ACCENT } else { MUTED.gamma_multiply(0.6) });
@@ -1772,4 +1786,47 @@ fn head(path: &str) -> Vec<Line> {
         .enumerate()
         .map(|(i, l)| Line { number: i as u64 + 1, text: l.chars().take(400).map(|c| if c == '\t' { ' ' } else { c }).collect(), spans: vec![] })
         .collect()
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    /// Drags the upper edge and returns the height right after and many frames later.
+    fn drag(ctx: &egui::Context, to: f32, content: f32) -> (f32, f32) {
+        let frame = |events: Vec<egui::Event>| {
+            let mut height = 0.0;
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0))), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                height = preview_panel(ctx, 200.0, 700.0, |ui| { ui.allocate_space(egui::vec2(300.0, content)); }).height();
+                egui::CentralPanel::default().show(ctx, |ui| { ui.label("table"); });
+            });
+            height
+        };
+        let press = |y: f32, pressed: bool| egui::Event::PointerButton { pos: egui::pos2(400.0, y), button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        let from = 700.0 - frame(vec![]);
+        frame(vec![egui::Event::PointerMoved(egui::pos2(400.0, from))]);
+        frame(vec![press(from, true)]);
+        for k in 1..=10 {
+            frame(vec![egui::Event::PointerMoved(egui::pos2(400.0, from + (to - from) * k as f32 / 10.0))]);
+        }
+        frame(vec![press(to, false)]);
+        let now = frame(vec![egui::Event::PointerMoved(egui::pos2(400.0, 100.0))]);
+        for _ in 0..100 {
+            frame(vec![]);
+        }
+        (now, frame(vec![]))
+    }
+
+    #[test]
+    fn dragged_height_stays_whatever_the_content() {
+        for content in [10.0, 200.0, 5000.0] {
+            let ctx = egui::Context::default();
+            for to in [600.0, 420.0, 560.0, 350.0, 630.0] {
+                let (now, later) = drag(&ctx, to, content);
+                assert!((now - (700.0 - to)).abs() < 3.0, "content {content}: wanted {}, got {now}", 700.0 - to);
+                assert_eq!(now, later, "content {content}: the height changed on its own");
+            }
+        }
+    }
 }
