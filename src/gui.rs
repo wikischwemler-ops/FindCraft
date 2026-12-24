@@ -61,6 +61,8 @@ struct App {
     exclude: String,
     /// Width of the widest group of buttons right of the search fields.
     right: f32,
+    /// Current width of the name column.
+    name_width: f32,
     flat: bool,
     help: bool,
     /// Search given on the command line: also reads contents at once.
@@ -167,6 +169,7 @@ impl App {
             group: String::new(),
             exclude: String::new(),
             right: 0.0,
+            name_width: 0.0,
             flat: false,
             help: false,
             given: go,
@@ -449,7 +452,7 @@ impl App {
                 }
             }
         }
-        if self.dirty && (!self.searching() || self.last_sort.elapsed() > Duration::from_millis(700).max(self.sort_time * 5)) {
+        if self.dirty && (self.facets.is_empty() || !self.searching() || self.last_sort.elapsed() > Duration::from_millis(700).max(self.sort_time * 5)) {
             self.resort();
         }
     }
@@ -1153,15 +1156,23 @@ impl App {
         let ix = sh.index.read().unwrap();
         let with_content = self.reads || self.query.in_zip;
         let w = ui.available_width();
+        // The folder column takes what the others leave; without the limit a long path pushes
+        // the date out of the window.
+        let number = if self.rows() > 99_999 { 78.0 } else { 52.0 };
+        let sp = ui.spacing();
+        let fixed = number + 74.0 + if with_content { 96.0 } else { 0.0 } + 85.0 + 130.0 + 7.0 * sp.item_spacing.x + sp.scroll.allocated_width();
+        let name = if self.name_width > 0.0 { self.name_width } else { w * 0.30 };
+        let folder = (w - fixed - name).max(60.0);
+        let mut name_width = name;
         let mut tb = TableBuilder::new(ui)
             .striped(true)
             .sense(egui::Sense::click())
             .cell_layout(Layout::left_to_right(Align::Center))
             .auto_shrink(false)
-            .column(Column::exact(if self.rows() > 99_999 { 78.0 } else { 52.0 }))
+            .column(Column::exact(number))
             .column(Column::initial(w * 0.30).range(80.0..=(w - 600.0).max(120.0)).clip(true).resizable(true))
             .column(Column::exact(74.0).clip(true))
-            .column(Column::remainder().at_least(60.0).clip(true));
+            .column(Column::exact(folder).clip(true));
         if with_content {
             tb = tb.column(Column::exact(96.0));
         }
@@ -1192,6 +1203,9 @@ impl App {
             });
             for (c, s) in cols {
                 h.col(|ui| {
+                    if c == Col::Name {
+                        name_width = ui.max_rect().width();
+                    }
                     ui.spacing_mut().item_spacing.x = 3.0;
                     let at = order.iter().position(|x| x.0 == c);
                     // Numbers and dates start with the largest, names with A.
@@ -1298,7 +1312,7 @@ impl App {
                     select = Some((r, resp.secondary_clicked()));
                 }
                 if resp.double_clicked() {
-                    act = Some((r, 0));
+                    act = Some((r, 9));
                 }
                 resp.context_menu(|ui| {
                     let ext = index::extension(ix.name(e)).to_lowercase();
@@ -1326,6 +1340,10 @@ impl App {
             });
         });
         drop(ix);
+        if (self.name_width - name_width).abs() > 0.5 {
+            self.name_width = name_width;
+            ui.ctx().request_repaint();
+        }
         if sort != self.sort {
             self.sort = sort;
             self.resort();
@@ -1362,6 +1380,12 @@ impl App {
                     shell::reveal(&p);
                 }
             }
+            // Double click: brings back a closed preview, otherwise opens the file.
+            9 if self.set.no_preview => {
+                self.set.no_preview = false;
+                self.save_settings();
+            }
+            9 => self.act(ctx, row, 0),
             1 => shell::reveal(&p),
             8 => self.leave_out(ctx, &index::extension(&p).to_lowercase()),
             6 => {
@@ -1410,6 +1434,9 @@ impl App {
     }
 
     fn preview(&mut self, ctx: &egui::Context) {
+        if self.set.no_preview {
+            return;
+        }
         let Some(row) = self.selected.filter(|&r| r < self.rows()) else { return };
         let Some(path) = self.path(row) else { return };
         let Some(hit) = self.hit(row).cloned() else { return };
@@ -1419,15 +1446,21 @@ impl App {
             self.preview = if cloud_or_dir { vec![] } else { head(&path) };
             self.preview_of = path.clone();
         }
+        let mut close = false;
         let mut act = None;
         let h = ctx.screen_rect().height();
-        egui::TopBottomPanel::bottom("preview").resizable(true).default_height(h * 0.28).height_range(90.0..=(h * 0.5).max(91.0)).frame(egui::Frame::new().fill(CARD).stroke(egui::Stroke::new(1.0_f32, BORDER)).inner_margin(10)).show(ctx, |ui| {
+        let start = if self.set.preview_height > 0.0 { self.set.preview_height } else { h * 0.28 };
+        let panel = egui::TopBottomPanel::bottom("preview").resizable(true).default_height(start).height_range(50.0..=(h * 0.6).max(51.0)).frame(egui::Frame::new().fill(CARD).stroke(egui::Stroke::new(1.0_f32, BORDER)).inner_margin(10)).show(ctx, |ui| {
             self::row(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let tip = t("Vorschau schließen. Doppelklick auf einen Treffer öffnet sie wieder.", "Close the preview. Double-click a hit to open it again.");
+                    if ui.add(egui::Button::new(RichText::new("×").size(18.0)).min_size([30.0, 30.0].into())).on_hover_text(tip).clicked() {
+                        close = true;
+                    }
                     for (i, s, tip) in [
                         (2, t("Kopieren", "Copy"), t("Kopiert die markierten Dateien: im Explorer einfügen oder als Pfad in einen Text (Strg+C)", "Copies the selected files: paste them in Explorer, or as paths into a text (Ctrl+C)")),
                         (1, t("Im Explorer zeigen", "Show in Explorer"), t("Öffnet den Ordner und markiert die Datei", "Opens the folder and selects the file")),
-                        (0, t("Öffnen", "Open"), t("Mit dem Standardprogramm öffnen (Doppelklick oder Enter)", "Open with the default program (double click or Enter)")),
+                        (0, t("Öffnen", "Open"), t("Mit dem Standardprogramm öffnen (Enter oder Doppelklick bei offener Vorschau)", "Open with the default program (Enter, or double-click while the preview is open)")),
                     ] {
                         if ui.button(s).on_hover_text(tip).clicked() {
                             act = Some(i);
@@ -1436,6 +1469,9 @@ impl App {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(egui::Label::new(RichText::new(&path).strong()).truncate()));
                 });
             });
+            if ui.available_height() < 24.0 {
+                return; // pulled down to the title line
+            }
             let lines = if is_hit { &hit.lines } else { &self.preview };
             if lines.is_empty() {
                 ui.label(RichText::new(t("Keine Textvorschau.", "No text preview.")).color(MUTED));
@@ -1444,8 +1480,8 @@ impl App {
             // egui lets a short handle stick out of its bar; it must not cover the buttons above.
             ui.spacing_mut().scroll.handle_min_length = 20.0;
             ui.add_space(4.0);
-            egui::ScrollArea::both().id_salt(&path).auto_shrink(false).show_rows(ui, 17.0, lines.len(), |ui, range| {
-                ui.spacing_mut().item_spacing.y = 1.0;
+            ui.spacing_mut().item_spacing.y = 1.0; // also used to count the visible rows
+            egui::ScrollArea::both().min_scrolled_height(0.0).id_salt(&path).auto_shrink(false).show_rows(ui, 17.0, lines.len(), |ui, range| {
                 for l in &lines[range] {
                     ui.horizontal(|ui| {
                         ui.add(egui::Label::new(RichText::new(format!("{:>6}", l.number)).font(font.clone()).color(MUTED)).selectable(false));
@@ -1457,6 +1493,16 @@ impl App {
                 ui.label(RichText::new(t("Es gibt weitere Fundstellen.", "There are more matches.")).color(MUTED));
             }
         });
+        // Grip on the upper edge: drag to change the height.
+        let edge = panel.response.rect;
+        let near = ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| (p.y - edge.top()).abs() < 7.0 && edge.x_range().contains(p.x));
+        let grip = egui::Rect::from_center_size([edge.center().x, edge.top() + 5.0].into(), [54.0, 4.0].into());
+        ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("grip"))).rect_filled(grip, 2.0, if near { ACCENT } else { MUTED.gamma_multiply(0.6) });
+        self.set.preview_height = edge.height().round();
+        if close {
+            self.set.no_preview = true;
+            self.save_settings();
+        }
         if let Some(a) = act {
             self.act(ctx, row, a);
         }
