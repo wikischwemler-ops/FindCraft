@@ -568,6 +568,30 @@ pub fn type_list(s: &str) -> Vec<String> {
     s.split([';', ',', ' ']).map(|s| s.trim().trim_start_matches("*.").trim_start_matches('.').to_lowercase()).filter(|s| !s.is_empty()).collect()
 }
 
+/// Files to leave out: "*.log; map; min.js; build\\". A plain word is a whole name or an extension,
+/// with \\ or / at the end it is a folder with everything in it. None if the text is empty.
+pub fn exclude(s: &str) -> Option<Expr> {
+    let mut all = vec![];
+    for w in s.split([';', ',']).map(str::trim) {
+        let folder = w.ends_with(['\\', '/']);
+        let w = w.trim_end_matches(['\\', '/']);
+        if w.is_empty() {
+            continue;
+        }
+        let glob = |w: &str| w.chars().map(|c| match c { '*' => ".*".into(), '?' => ".".into(), c => regex::escape(&c.to_string()) }).collect::<String>();
+        let p = if folder {
+            format!(r"(?:^|\\){}(?:\\|$)", glob(w).replace(".*", r"[^\\]*"))
+        } else if w.contains(['*', '?']) {
+            format!("^{}$", glob(w))
+        } else {
+            format!(r"^(?:.*\.)?{}$", regex::escape(w.trim_start_matches('.')))
+        };
+        let r = RegexBuilder::new(&p).case_insensitive(true).build().ok()?;
+        all.push(if folder { Expr::Path(r) } else { Expr::Name(r) });
+    }
+    (!all.is_empty()).then(|| Expr::Not(Box::new(Expr::Or(all))))
+}
+
 /// The condition for a kind chosen in the window.
 pub fn kind(word: &str) -> Option<Expr> {
     Group::parse(word).map(Expr::Kind)
@@ -598,6 +622,18 @@ mod tests {
         assert!(hit("\"Kopie (2)\"", "Notiz Kopie (2).txt"));
         assert!(hit("Kopie (2).txt", "Notiz Kopie (2).txt"));
         assert!(hit("C++", "c++ kurs.pdf"));
+    }
+
+    #[test]
+    fn excluded_files() {
+        assert!(exclude(" ; ").is_none());
+        let keep = |q, n| exclude(q).unwrap().matches(&item(n), &mut String::new());
+        for (q, gone, stays) in [("*.log", "a.LOG", "a.log.txt"), ("log", "a.log", "catalog"), (".map; min.js", "app.min.js", "admin.js"), ("Makefile", "makefile", "makefile2"), ("run-??.txt", "run-01.txt", "run-1.txt")] {
+            assert!(!keep(q, gone), "{q} {gone}");
+            assert!(keep(q, stays), "{q} {stays}");
+        }
+        assert!(!keep("build/", "build"));
+        assert!(keep("build/", "build.c"));
     }
 
     #[test]

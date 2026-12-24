@@ -6,7 +6,7 @@ use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessConte
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsZoomed, SetWindowPos, SystemParametersInfoW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOZORDER};
 
 /// Size for which the content is designed.
-pub const DESIGN: [f32; 2] = [1120.0, 720.0];
+pub const DESIGN: [f32; 2] = [1280.0, 820.0];
 
 /// Window size (without frame) for a work area: large, but with a visible margin on all sides.
 pub fn size_for(work: [f32; 2]) -> [f32; 2] {
@@ -16,7 +16,7 @@ pub fn size_for(work: [f32; 2]) -> [f32; 2] {
 
 /// Scale of the content for a window size.
 pub fn zoom_for(window: [f32; 2]) -> f32 {
-    (window[0] / DESIGN[0]).min(window[1] / DESIGN[1]).clamp(0.7, 1.35)
+    (window[0] / DESIGN[0]).min(window[1] / DESIGN[1]).clamp(0.7, 1.2)
 }
 
 /// Start position and size in logical units on the primary display.

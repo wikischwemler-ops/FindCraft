@@ -37,6 +37,12 @@ pub struct Settings {
     pub hide_hidden: bool,
     pub in_zip: bool,
     pub no_docs: bool,
+    /// The preview below the hits was closed.
+    pub no_preview: bool,
+    /// Height of the preview, 0 = automatic.
+    pub preview_height: f32,
+    /// Width of the folder column, 0 = automatic.
+    pub folder_width: f32,
     pub recent: Vec<Saved>,
     pub stored: Vec<Saved>,
 }
@@ -59,6 +65,9 @@ impl Default for Settings {
             hide_hidden: false,
             in_zip: false,
             no_docs: false,
+            no_preview: false,
+            preview_height: 0.0,
+            folder_width: 0.0,
             recent: vec![],
             stored: vec![],
         }
