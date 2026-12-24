@@ -122,7 +122,7 @@ pub fn run(start: Start) -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_inner_size(size).with_position(pos).with_min_inner_size([420.0, 320.0]).with_drag_and_drop(true).with_icon(icon),
         ..Default::default()
     };
-    eframe::run_native("FindCraft", opts, Box::new(move |cc| Ok(Box::new(App::new(cc, start)))))
+    eframe::run_native("FindCraft", opts, Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, start)))))
 }
 
 fn fonts(ctx: &egui::Context) {
@@ -135,6 +135,30 @@ fn fonts(ctx: &egui::Context) {
         }
     }
     ctx.set_fonts(f);
+}
+
+/// The right edge of the folder column. Dragging returns the new width; a double-click fits the
+/// longest visible path, and once it fits, goes back to 0 = automatic.
+fn folder_edge(ui: &mut egui::Ui, left: f32, width: f32, y: egui::Rangef, widest: f32) -> Option<f32> {
+    let x = left + width + ui.spacing().item_spacing.x * 0.5;
+    let grab = egui::Rect::from_x_y_ranges(x - 5.0..=x + 5.0, y);
+    let resp = ui.interact(grab, egui::Id::new("folder_edge"), egui::Sense::click_and_drag());
+    let color = if resp.dragged() || resp.hovered() { ACCENT } else { BORDER };
+    ui.painter().vline(x, y, egui::Stroke::new(1.0_f32, color));
+    if resp.dragged() || resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeColumn);
+    }
+    let fit = (widest + 6.0).max(60.0);
+    let new = if resp.double_clicked() {
+        Some(if (width - fit).abs() < 2.0 { 0.0 } else { fit })
+    } else if resp.dragged() {
+        // Only what the mouse moved, so the column does not jump when the drag starts.
+        Some((width + resp.drag_delta().x).max(60.0))
+    } else {
+        None
+    };
+    resp.on_hover_text(t("Ziehen ändert die Breite. Doppelklick zeigt die ganzen Pfade, nochmal stellt automatisch ein.", "Drag to change the width. Double-click shows whole paths, again goes back to automatic."));
+    new
 }
 
 /// The panel below the results. egui takes the height of the content as the new height of the
@@ -151,8 +175,7 @@ fn preview_panel(ctx: &egui::Context, start: f32, h: f32, add: impl FnOnce(&mut 
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
-        let ctx = &cc.egui_ctx;
+    fn new(ctx: &egui::Context, start: Start) -> Self {
         fonts(ctx);
         crate::theme::apply(ctx);
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
@@ -1175,8 +1198,21 @@ impl App {
         let sp = ui.spacing();
         let fixed = number + 74.0 + if with_content { 96.0 } else { 0.0 } + 85.0 + 130.0 + 7.0 * sp.item_spacing.x + sp.scroll.allocated_width();
         let name = if self.name_width > 0.0 { self.name_width } else { w * 0.30 };
-        let folder = (w - fixed - name).max(60.0);
+        let auto = (w - fixed - name).max(60.0);
+        let folder = if self.set.folder_width > 0.0 { self.set.folder_width } else { auto };
+        let total = (fixed + name + folder).max(w);
         let mut name_width = name;
+        let mut folder_left = 0.0;
+        let mut widest: f32 = 0.0;
+        let mut new_folder = None;
+        let order = self.order();
+        let mut sort = self.sort.clone();
+        let mut act: Option<(usize, u8)> = None;
+        let mut select = None;
+        // A folder column wider than the window scrolls sideways.
+        egui::ScrollArea::horizontal().id_salt("wide").auto_shrink(false).drag_to_scroll(false).show(ui, |ui| {
+        ui.set_width(total);
+        let area = ui.available_rect_before_wrap();
         let mut tb = TableBuilder::new(ui)
             .striped(true)
             .sense(egui::Sense::click())
@@ -1200,10 +1236,6 @@ impl App {
             cols.push((Col::Matches, t("Stellen", "Matches")));
         }
         cols.extend([(Col::Size, t("Größe", "Size")), (Col::Date, t("Geändert", "Modified"))]);
-        let order = self.order();
-        let mut sort = self.sort.clone();
-        let mut act: Option<(usize, u8)> = None;
-        let mut select = None;
         tb.header(26.0, |mut h| {
             h.col(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1218,6 +1250,9 @@ impl App {
                 h.col(|ui| {
                     if c == Col::Name {
                         name_width = ui.max_rect().width();
+                    }
+                    if c == Col::Folder {
+                        folder_left = ui.max_rect().left();
                     }
                     ui.spacing_mut().item_spacing.x = 3.0;
                     let at = order.iter().position(|x| x.0 == c);
@@ -1305,7 +1340,10 @@ impl App {
                     }
                 });
                 row.col(|ui| {
-                    ui.add(egui::Label::new(RichText::new(ix.folder(e)).color(MUTED)).truncate().selectable(false));
+                    let path = ix.folder(e);
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    widest = widest.max(ui.fonts(|f| f.layout_no_wrap(path.to_string(), font, MUTED).size().x));
+                    ui.add(egui::Label::new(RichText::new(path).color(MUTED)).truncate().selectable(false));
                 });
                 if with_content {
                     row.col(|ui| {
@@ -1352,7 +1390,13 @@ impl App {
                 });
             });
         });
+        new_folder = folder_edge(ui, folder_left, folder, area.y_range(), widest);
+        });
         drop(ix);
+        if let Some(width) = new_folder {
+            self.set.folder_width = width;
+            ui.ctx().request_repaint();
+        }
         if (self.name_width - name_width).abs() > 0.5 {
             self.name_width = name_width;
             ui.ctx().request_repaint();
@@ -1828,5 +1872,119 @@ mod preview_tests {
                 assert_eq!(now, later, "content {content}: the height changed on its own");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod folder_tests {
+    use super::*;
+
+    #[test]
+    fn folder_edge_drags_and_fits() {
+        let ctx = egui::Context::default();
+        let time = std::cell::Cell::new(0.0);
+        let width = std::cell::Cell::new(200.0_f32);
+        let frame = |events: Vec<egui::Event>| {
+            time.set(time.get() + 0.05);
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0))), time: Some(time.get()), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    if let Some(w) = folder_edge(ui, 100.0, width.get(), egui::Rangef::new(10.0, 600.0), 500.0) {
+                        width.set(w);
+                    }
+                });
+            });
+        };
+        let go = |x: f32| frame(vec![egui::Event::PointerMoved(egui::pos2(x, 300.0))]);
+        let press = |x: f32, pressed: bool| frame(vec![egui::Event::PointerButton { pos: egui::pos2(x, 300.0), button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }]);
+        for to in [250.0, -120.0, 400.0] {
+            let (old, from) = (width.get(), 100.0 + width.get() + 4.0);
+            go(from);
+            press(from, true);
+            for k in 1..=10 {
+                go(from + to * k as f32 / 10.0);
+            }
+            press(from + to, false);
+            frame(vec![]);
+            assert!((width.get() - (old + to)).abs() < 1.0, "wanted {}, got {}", old + to, width.get());
+        }
+        for wanted in [506.0, 0.0] {
+            time.set(time.get() + 5.0);
+            let x = 100.0 + width.get() + 4.0;
+            go(x);
+            for pressed in [true, false, true, false] {
+                press(x, pressed);
+            }
+            frame(vec![]);
+            assert_eq!(width.get(), wanted);
+        }
+    }
+    /// The real table with a real search: long paths, wide column, scrolling both ways.
+    #[test]
+    fn table_shows_whole_paths() {
+        let base = std::env::temp_dir().join(format!("findcraft-table-{}", std::process::id()));
+        let deep = base.join("files").join("a_long_folder_name").join("another_long_folder_name").join("and_one_more_long_folder_name").join("last_long_folder_name");
+        std::fs::create_dir_all(&deep).unwrap();
+        for i in 0..60 {
+            std::fs::write(deep.join(format!("f{i}.c")), "TODO").unwrap();
+        }
+        // Own settings and index of this computer stay untouched.
+        std::env::set_var("APPDATA", &base);
+        std::env::set_var("LOCALAPPDATA", &base);
+        let ctx = egui::Context::default();
+        let mut app = App::new(&ctx, Start { folder: Some(base.join("files").display().to_string()), name: None, content: Some("TODO".into()), shot: Some(base.join("x.png")) });
+        let mut time = 0.0;
+        let mut frame = |app: &mut App, events: Vec<egui::Event>| {
+            time += 0.05;
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0))), time: Some(time), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                app.poll(ctx);
+                egui::CentralPanel::default().show(ctx, |ui| app.table(ui));
+            });
+        };
+        app.start_search(&ctx);
+        let begin = Instant::now();
+        while app.hits.len() < 60 || app.searching() {
+            assert!(begin.elapsed() < Duration::from_secs(20), "{} hits, {:?}", app.hits.len(), app.error);
+            std::thread::sleep(Duration::from_millis(10));
+            frame(&mut app, vec![]);
+        }
+        for _ in 0..5 {
+            frame(&mut app, vec![]);
+        }
+        let edge = || ctx.read_response(egui::Id::new("folder_edge")).unwrap().rect.center();
+        let button = |p: egui::Pos2, pressed: bool| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        let auto = edge();
+        assert!(auto.x < 1100.0);
+        frame(&mut app, vec![egui::Event::PointerMoved(auto)]);
+        for pressed in [true, false, true, false] {
+            frame(&mut app, vec![button(auto, pressed)]);
+        }
+        for _ in 0..5 {
+            frame(&mut app, vec![]);
+        }
+        let fit = app.set.folder_width;
+        assert!(fit > 500.0, "double-click did not fit: {fit}");
+        assert!(app.selected.is_none(), "the double-click went to a row");
+        let wide = edge().x;
+        assert!(wide > auto.x + 100.0);
+        // Sideways scrolling reaches the columns on the right.
+        let mid = egui::pos2(300.0, 400.0);
+        frame(&mut app, vec![egui::Event::PointerMoved(mid)]);
+        for _ in 0..40 {
+            frame(&mut app, vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(-100.0, 0.0), modifiers: Default::default() }]);
+        }
+        let shifted = edge();
+        assert!(shifted.x < 1100.0 - 300.0, "right columns stay hidden: {}", shifted.x);
+        // Drag it narrower where it is now.
+        frame(&mut app, vec![egui::Event::PointerMoved(shifted)]);
+        frame(&mut app, vec![button(shifted, true)]);
+        for k in 1..=10 {
+            frame(&mut app, vec![egui::Event::PointerMoved(shifted - egui::vec2(10.0 * k as f32, 0.0))]);
+        }
+        frame(&mut app, vec![button(shifted, false)]);
+        assert!((app.set.folder_width - (fit - 100.0)).abs() < 2.0, "{fit} -> {}", app.set.folder_width);
+        drop(app);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
