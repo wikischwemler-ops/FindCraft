@@ -23,9 +23,9 @@ pub fn apply(ctx: &egui::Context) {
     }
     v.widgets.noninteractive.bg_fill = CARD;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER);
-    v.widgets.inactive.bg_fill = Color32::from_rgb(42, 45, 53);
+    v.widgets.inactive.bg_fill = Color32::from_rgb(62, 67, 80);
     v.widgets.inactive.weak_bg_fill = Color32::from_rgb(42, 45, 53);
-    v.widgets.hovered.bg_fill = Color32::from_rgb(52, 56, 66);
+    v.widgets.hovered.bg_fill = Color32::from_rgb(72, 78, 93);
     v.widgets.hovered.weak_bg_fill = Color32::from_rgb(52, 56, 66);
     v.widgets.active.bg_fill = ACCENT.gamma_multiply(0.6);
     ctx.set_visuals(v);
@@ -33,6 +33,8 @@ pub fn apply(ctx: &egui::Context) {
     s.spacing.item_spacing = egui::vec2(10.0, 8.0);
     s.spacing.button_padding = egui::vec2(12.0, 6.0);
     s.spacing.slider_width = 160.0;
+    // A wide scroll bar that is always there and easy to grab.
+    s.spacing.scroll = egui::style::ScrollStyle { bar_width: 14.0, handle_min_length: 44.0, bar_inner_margin: 4.0, bar_outer_margin: 2.0, foreground_color: false, ..egui::style::ScrollStyle::solid() };
     ctx.set_style(s);
 }
 

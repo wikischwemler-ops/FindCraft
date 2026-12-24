@@ -17,11 +17,13 @@ pub struct Query {
     pub name: String,
     pub name_regex: bool,
     pub name_case: bool,
+    pub name_word: bool,
     /// Match the pattern against the whole path instead of the name.
     pub full_path: bool,
     pub content: String,
     pub content_regex: bool,
     pub content_case: bool,
+    pub content_word: bool,
     /// Also search binary files.
     pub binary: bool,
     pub kind: Kind,
@@ -62,10 +64,10 @@ impl Query {
         let mut content_text = self.content.clone();
         let mut all = vec![];
         if self.name_regex && !t.is_empty() {
-            let r = RegexBuilder::new(t).case_insensitive(!self.name_case).build().map_err(short)?;
+            let r = RegexBuilder::new(&if self.name_word { expr::whole_word(t) } else { t.to_string() }).case_insensitive(!self.name_case).build().map_err(short)?;
             all.push(if self.full_path { Expr::Path(r) } else { Expr::Name(r) });
         } else {
-            let p = expr::parse(t, self.name_case, self.full_path)?;
+            let p = expr::parse_with(t, self.name_case, self.name_word, self.full_path)?;
             all.push(p.expr);
             if let Some(c) = p.content {
                 if !content_text.is_empty() {
@@ -95,17 +97,27 @@ impl Query {
         let content = if content_text.is_empty() {
             None
         } else {
+            let pattern = match (self.content_word, self.content_regex) {
+                (false, _) => content_text.clone(),
+                (true, true) => expr::whole_word(&content_text),
+                (true, false) => expr::whole_text(&content_text),
+            };
             let m = RegexMatcherBuilder::new()
                 .case_insensitive(!self.content_case)
-                .fixed_strings(!self.content_regex)
+                .fixed_strings(!self.content_regex && !self.content_word)
                 .line_terminator(Some(b'\n'))
                 .crlf(true)
-                .build(&content_text)
+                .build(&pattern)
                 .map_err(short)?;
             Some(m)
         };
         Ok(Compiled { expr: Expr::and(all), content, content_text })
     }
+}
+
+/// Why a regular expression is invalid, if it is.
+pub fn regex_error(p: &str) -> Option<String> {
+    RegexBuilder::new(p).build().err().map(short)
 }
 
 /// The last line of a regex error holds the reason.

@@ -2,11 +2,11 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-static ENGLISH: AtomicBool = AtomicBool::new(false);
+static GERMAN: AtomicBool = AtomicBool::new(false);
 
 /// Text in the chosen language.
 pub fn t(de: &'static str, en: &'static str) -> &'static str {
-    if ENGLISH.load(Relaxed) { en } else { de }
+    if GERMAN.load(Relaxed) { de } else { en }
 }
 
 /// A search from the history or a stored one.
@@ -22,13 +22,16 @@ pub struct Saved {
 #[serde(default)]
 pub struct Settings {
     pub roots: String,
-    pub english: bool,
+    /// English is the default.
+    pub german: bool,
     pub check_updates: bool,
     pub name_regex: bool,
     pub name_case: bool,
+    pub name_word: bool,
     pub full_path: bool,
     pub content_regex: bool,
     pub content_case: bool,
+    pub content_word: bool,
     pub binary: bool,
     pub skip_noise: bool,
     pub hide_hidden: bool,
@@ -42,13 +45,15 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             roots: std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".into()),
-            english: false,
+            german: false,
             check_updates: true,
             name_regex: false,
             name_case: false,
+            name_word: false,
             full_path: false,
             content_regex: false,
             content_case: false,
+            content_word: false,
             binary: false,
             skip_noise: false,
             hide_hidden: false,
@@ -71,7 +76,7 @@ impl Settings {
         s
     }
     pub fn apply(&self) {
-        ENGLISH.store(self.english, Relaxed);
+        GERMAN.store(self.german, Relaxed);
     }
     pub fn save(&self) {
         let f = file();

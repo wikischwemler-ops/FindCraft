@@ -388,12 +388,31 @@ struct Parser {
     t: Vec<Tok>,
     i: usize,
     case: bool,
+    whole: bool,
     full_path: bool,
 }
 
+/// Makes a pattern match only whole words, like "ab" in VS Code.
+pub fn whole_word(p: &str) -> String {
+    format!(r"\b{{start-half}}(?:{p})\b{{end-half}}")
+}
+
+/// The same for plain text. A text that starts or ends with a separator needs no word border
+/// there: ".c" is found in "main.c".
+pub fn whole_text(t: &str) -> String {
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let a = if word(t.chars().next()) { r"\b{start-half}" } else { "" };
+    let b = if word(t.chars().last()) { r"\b{end-half}" } else { "" };
+    format!("{a}{}{b}", regex::escape(t))
+}
+
 pub fn parse(s: &str, case: bool, full_path: bool) -> Result<Parsed, String> {
+    parse_with(s, case, false, full_path)
+}
+
+pub fn parse_with(s: &str, case: bool, whole: bool, full_path: bool) -> Result<Parsed, String> {
     let (t, content) = take_content(lex(s))?;
-    let mut p = Parser { t, i: 0, case, full_path };
+    let mut p = Parser { t, i: 0, case, whole, full_path };
     let mut all = vec![];
     while p.i < p.t.len() {
         all.push(p.or()?);
@@ -500,7 +519,7 @@ impl Parser {
         }
         let path = !only_name && (self.full_path || w.contains('\\'));
         let p = if quoted || !w.contains(['*', '?']) {
-            regex::escape(w)
+            if self.whole { whole_text(w) } else { regex::escape(w) }
         } else {
             let body: String = w
                 .chars()
@@ -579,6 +598,16 @@ mod tests {
         assert!(hit("\"Kopie (2)\"", "Notiz Kopie (2).txt"));
         assert!(hit("Kopie (2).txt", "Notiz Kopie (2).txt"));
         assert!(hit("C++", "c++ kurs.pdf"));
+    }
+
+    #[test]
+    fn whole_words() {
+        let hit = |q, n| parse_with(q, false, true, false).unwrap().expr.matches(&item(n), &mut String::new());
+        assert!(hit("test", "unit-test.c"));
+        assert!(!hit("test", "latest.c"));
+        assert!(!hit("test", "test_uart.c"));
+        assert!(hit(".c", "main.c"));
+        assert!(hit("lat*", "latest.c"));
     }
 
     #[test]

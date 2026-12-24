@@ -109,6 +109,9 @@ fn contents() {
     assert_eq!(run(t.path(), t.path(), Query { binary: true, ..q("TODO") }), set(&["Notes.TXT", "todo.txt", "data.bin"]));
     assert_eq!(run(t.path(), t.path(), Query { skip_noise: true, ..q("TODO") }), set(&["Notes.TXT"]));
     assert_eq!(run(t.path(), t.path(), Query { content_regex: true, ..q(r"^:[0-9A-F]+$") }), set(&["firmware.hex"]));
+    // Whole words
+    assert_eq!(run(t.path(), t.path(), Query { content_word: true, ..q("tod") }), set(&[]));
+    assert_eq!(run(t.path(), t.path(), Query { content_word: true, ..q("lib") }), set(&["todo.txt"]));
     // UTF-8, UTF-16 and old Windows encoding
     assert_eq!(run(t.path(), t.path(), q("grüße")), set(&["Notes.TXT", "ansi.txt", "wide.txt", "brief.docx"]));
     assert_eq!(run(t.path(), t.path(), Query { name: "*.hex".into(), ..q("todo") }), set(&[]));
