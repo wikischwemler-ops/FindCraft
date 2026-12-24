@@ -1,8 +1,6 @@
 //! Windows helpers: open files, show them in Explorer, drives, local time.
 use std::os::windows::{ffi::OsStrExt, process::CommandExt};
-use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows_sys::Win32::Storage::FileSystem::{FileTimeToLocalFileTime, GetDriveTypeW, GetLogicalDrives};
-use windows_sys::Win32::System::Time::FileTimeToSystemTime;
+use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
 use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
 fn wide(s: &str) -> Vec<u16> {
@@ -30,19 +28,8 @@ pub fn drives() -> Vec<String> {
 }
 
 pub fn date(unix: i64) -> String {
-    if unix <= 0 {
-        return String::new();
-    }
-    let ticks = (unix as u64 + 11_644_473_600) * 10_000_000;
-    let ft = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
-    unsafe {
-        let mut local: FILETIME = std::mem::zeroed();
-        let mut s: SYSTEMTIME = std::mem::zeroed();
-        if FileTimeToLocalFileTime(&ft, &mut local) == 0 || FileTimeToSystemTime(&local, &mut s) == 0 {
-            return String::new();
-        }
-        format!("{:02}.{:02}.{} {:02}:{:02}", s.wDay, s.wMonth, s.wYear, s.wHour, s.wMinute)
-    }
+    // With the clock change of that day, like Explorer.
+    chrono::DateTime::from_timestamp(unix, 0).filter(|_| unix > 0).map_or(String::new(), |d| d.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string())
 }
 
 pub fn size(n: u64) -> String {

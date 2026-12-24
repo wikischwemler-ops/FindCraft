@@ -2,7 +2,8 @@
 use findcraft::index::{self, Shared};
 use findcraft::query::{Kind, Query};
 use findcraft::search::{self, Hit, Line, Search};
-use crate::settings::{t, Settings};
+use crate::settings::{t, Saved, Settings};
+use findcraft::expr;
 use crate::theme::{ACCENT, BORDER, CARD, MUTED};
 use crate::{fit, shell, update};
 use eframe::egui::{self, text::LayoutJob, Align, Color32, FontId, Key, Layout, RichText, TextFormat};
@@ -55,6 +56,15 @@ struct App {
     content: String,
     kind: Kind,
     types: String,
+    size: String,
+    date: String,
+    group: String,
+    flat: bool,
+    help: bool,
+    /// Search given on the command line: also reads contents at once.
+    given: bool,
+    /// The running query reads contents (also through `inhalt:…`).
+    reads: bool,
     /// Frequency of each file type among the hits, most frequent first.
     facets: Vec<(String, u64)>,
     /// Types picked in the side bar; empty = all. `view` then holds the rows to show.
@@ -75,7 +85,7 @@ struct App {
     /// A repeated search collects here, so the shown list does not flicker.
     quiet: Option<(Arc<Shared>, Vec<Hit>)>,
     query: Query,
-    mark: Option<regex::Regex>,
+    mark: Vec<regex::Regex>,
     typed: Option<Instant>,
     error: Option<String>,
     sort: Option<(Col, bool)>,
@@ -143,6 +153,13 @@ impl App {
             content: start.content.unwrap_or_default(),
             kind: Kind::All,
             types: String::new(),
+            size: String::new(),
+            date: String::new(),
+            group: String::new(),
+            flat: false,
+            help: false,
+            given: go,
+            reads: false,
             facets: vec![],
             picked: vec![],
             view: vec![],
@@ -156,7 +173,7 @@ impl App {
             hits: vec![],
             quiet: None,
             query: Query::default(),
-            mark: None,
+            mark: vec![],
             typed: go.then(Instant::now),
             error: None,
             sort: None,
@@ -194,7 +211,14 @@ impl App {
             binary: self.set.binary,
             kind: self.kind,
             types: self.types.clone(),
+            size: self.size.clone(),
+            date: self.date.clone(),
+            group: self.group.clone(),
             skip_noise: self.set.skip_noise,
+            hide_hidden: self.set.hide_hidden,
+            flat: self.flat,
+            in_zip: self.set.in_zip,
+            no_docs: self.set.no_docs,
             scope,
         }
     }
@@ -206,17 +230,17 @@ impl App {
     }
 
     /// Replaces the index by a new scan that searches can use at once.
-    fn rescan(&mut self, roots: Vec<String>) {
+    fn rescan(&mut self, roots: Vec<String>, shallow: bool) {
         self.drop_next();
         if let Some(i) = &self.index {
             i.cancel.store(true, Relaxed);
         }
-        self.index = Some(index::scan(roots));
+        self.index = Some(index::scan_with(roots, shallow));
         self.unsaved = true;
     }
 
     fn start_search(&mut self, ctx: &egui::Context) {
-        self.typed = None;
+        let live = self.typed.take().is_some() && !std::mem::take(&mut self.given);
         self.error = None;
         let roots = match index::parse_roots(&self.set.roots) {
             Ok(r) if !r.is_empty() => r,
@@ -237,21 +261,30 @@ impl App {
             self.query = q;
             return;
         }
-        let check = q.name_matcher().map_err(|e| (t("Name", "Name"), e)).and_then(|_| q.content_matcher().map_err(|e| (t("Inhalt", "Content"), e)));
-        if let Err((f, e)) = check {
-            self.error = Some(format!("{f}: {} – {e}", t("ungültiges Muster", "invalid pattern")));
-            return;
+        let c = match q.compile() {
+            Ok(c) => c,
+            Err(e) => {
+                self.error = Some(format!("{} {e}", t("Nicht verstanden:", "Not understood:")));
+                return;
+            }
+        };
+        let reads = c.content.is_some();
+        if live && reads {
+            return; // contents wait for Enter
         }
         let usable = self.index.as_ref().is_some_and(|i| i.covers(&roots) && !i.cancel.load(Relaxed));
         let old = self.index.as_ref().is_some_and(|i| i.is_done() && i.age() > FRESH);
-        if !usable || (old && !q.content.is_empty()) {
+        if !usable || (old && reads) {
             // Reading contents takes longer than a scan, so it always works on a fresh one.
-            self.rescan(roots);
+            self.rescan(roots, q.flat);
         } else if old && self.next.is_none() {
             // Names: answer from the known index at once, and again when the new one is ready.
             self.next = self.index.as_ref().map(|i| index::scan(i.roots.clone()));
         }
         self.save_settings();
+        self.mark.clear();
+        c.expr.marks(&mut self.mark);
+        self.reads = reads;
         self.query = q;
         self.clear();
         self.quiet = None;
@@ -295,7 +328,6 @@ impl App {
         let c = ctx.clone();
         match search::start(ix.clone(), &self.query, move || c.request_repaint_after(Duration::from_millis(30))) {
             Ok(s) => {
-                self.mark = if self.query.full_path { None } else { self.query.name_matcher().ok().flatten() };
                 self.search = Some(s);
                 if quiet {
                     self.quiet = Some((ix, vec![]));
@@ -327,7 +359,7 @@ impl App {
                                     self.next = Some(index::scan(i.roots.clone()));
                                 }
                             }
-                            _ => self.rescan(roots),
+                            _ => self.rescan(roots, false),
                         }
                     }
                 }
@@ -336,12 +368,12 @@ impl App {
         if self.next.as_ref().is_some_and(|n| n.is_done()) {
             self.index = self.next.take();
             self.unsaved = true;
-            if !self.query.is_empty() && self.query.content.is_empty() {
+            if !self.query.is_empty() && !self.reads {
                 self.launch(ctx, !self.hits.is_empty());
             }
         }
         if self.unsaved && self.shot.is_none() {
-            if let Some(i) = self.index.clone().filter(|i| i.is_done() && !i.cancel.load(Relaxed)) {
+            if let Some(i) = self.index.clone().filter(|i| i.is_done() && !i.shallow && !i.cancel.load(Relaxed)) {
                 self.unsaved = false;
                 std::thread::spawn(move || {
                     let _ = index::save(&i, &index::cache_file());
@@ -520,9 +552,12 @@ impl App {
                 label(ui, t("Name", "Name"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     soon |= toggle(ui, &mut self.set.full_path, t("Pfad", "Path"), t("Muster gegen den ganzen Pfad prüfen", "Match against the whole path"));
+                    if ui.button("?").on_hover_text(t("Suchbegriffe erklären (F1)", "Explain search terms (F1)")).clicked() {
+                        self.help = !self.help;
+                    }
                     soon |= toggle(ui, &mut self.set.name_regex, ".*", t("Regulärer Ausdruck", "Regular expression"));
                     soon |= toggle(ui, &mut self.set.name_case, "Aa", t("Groß-/Kleinschreibung beachten", "Match case"));
-                    let hint = if self.set.name_regex { r"^fw_\d+\.(hex|bin)$" } else { t("*.hex   oder   *.hex;*.bin   oder   Teil des Namens", "*.hex   or   *.hex;*.bin   or   part of the name") };
+                    let hint = if self.set.name_regex { r"^fw_\d+\.(hex|bin)$" } else { t("*.hex   oder   rechnung datum:jahr   oder   *.jpg größe:>5MB", "*.hex   or   invoice date:year   or   *.jpg size:>5MB") };
                     let r = field(ui, &mut self.name, hint);
                     if std::mem::take(&mut self.focus) {
                         r.request_focus();
@@ -534,6 +569,9 @@ impl App {
             row(ui, |ui| {
                 label(ui, t("Inhalt", "Content"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let mut docs = !self.set.no_docs;
+                    toggle(ui, &mut docs, "Office/PDF", t("Text in Word-, Excel-, PowerPoint-, OpenDocument- und PDF-Dateien lesen", "Read the text of Word, Excel, PowerPoint, OpenDocument and PDF files"));
+                    self.set.no_docs = !docs;
                     toggle(ui, &mut self.set.binary, t("Binär", "Binary"), t("Auch Binärdateien durchsuchen (langsamer)", "Also search binary files (slower)"));
                     toggle(ui, &mut self.set.content_regex, ".*", t("Regulärer Ausdruck", "Regular expression"));
                     toggle(ui, &mut self.set.content_case, "Aa", t("Groß-/Kleinschreibung beachten", "Match case"));
@@ -577,22 +615,42 @@ impl App {
                 for (k, s) in [(Kind::All, t("Alles", "All")), (Kind::Files, t("Dateien", "Files")), (Kind::Folders, t("Ordner", "Folders"))] {
                     soon |= ui.selectable_value(&mut self.kind, k, s).changed();
                 }
-                ui.label(RichText::new(t("Endungen", "Types")).color(MUTED));
-                let r = ui.add_sized([110.0, 28.0], egui::TextEdit::singleline(&mut self.types).hint_text("c; h; hex").vertical_align(Align::Center).margin(egui::Margin::symmetric(8, 4)));
+                soon |= self.filters(ui);
+                let r = ui.add_sized([110.0, 28.0], egui::TextEdit::singleline(&mut self.types).hint_text(t("Endung: c;h", "Type: c;h")).vertical_align(Align::Center).margin(egui::Margin::symmetric(8, 4)));
                 soon |= r.changed();
                 now |= entered(ui, &r);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.menu(ui, &mut now);
+                });
+            });
+            row(ui, |ui| {
+                ui.add_space(78.0);
+                let mut sub = !self.flat;
+                soon |= ui.checkbox(&mut sub, t("Unterordner", "Subfolders")).changed();
+                self.flat = !sub;
+                soon |= ui.checkbox(&mut self.set.in_zip, t("Namen in ZIP-Archiven", "Names in ZIP archives")).changed();
+                soon |= ui.checkbox(&mut self.set.hide_hidden, t("Ohne versteckte", "Without hidden")).changed();
                 soon |= ui.checkbox(&mut self.set.skip_noise, t("Ohne .git, target …", "Without .git, target …")).on_hover_text(".git, node_modules, target, __pycache__, .venv, .vs, .gradle, .pio, $Recycle.Bin").changed();
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.menu(ui, &mut now));
+                let any = self.flat || self.kind != Kind::All || [&self.size, &self.date, &self.group, &self.types].iter().any(|s| !s.is_empty());
+                if any && ui.button(t("Filter löschen", "Clear filters")).clicked() {
+                    self.flat = false;
+                    self.kind = Kind::All;
+                    [&mut self.size, &mut self.date, &mut self.group, &mut self.types].into_iter().for_each(|s| s.clear());
+                    soon = true;
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.history(ui, &mut now));
             });
             if let Some(e) = &self.error {
                 ui.label(RichText::new(e).color(RED));
             }
             // While typing only names are searched live; contents wait for Enter.
-            if soon && self.content.is_empty() {
+            if soon {
                 self.typed = Some(Instant::now());
             }
             if now {
+                self.typed = None;
                 self.start_search(ctx);
+                self.remember();
             }
         });
         if let Some(at) = self.typed {
@@ -603,6 +661,167 @@ impl App {
                 ctx.request_repaint_after(wait);
             }
         }
+    }
+
+    /// Drop-downs for kind, date and size, like the search tools of Explorer.
+    fn filters(&mut self, ui: &mut egui::Ui) -> bool {
+        let en = t("d", "e") == "e";
+        let mut changed = false;
+        let mut drop = |ui: &mut egui::Ui, title: &str, value: &mut String, list: &[(&str, &str)], hint: Option<&str>| {
+            let text = match list.iter().find(|l| l.0 == value) {
+                _ if value.is_empty() => RichText::new(format!("{title} ⏷")),
+                Some(l) => RichText::new(format!("{} ⏷", l.1)).color(ACCENT),
+                None => RichText::new(format!("{value} ⏷")).color(ACCENT),
+            };
+            ui.menu_button(text, |ui| {
+                if ui.selectable_label(value.is_empty(), t("Beliebig", "Any")).clicked() {
+                    value.clear();
+                    changed = true;
+                    ui.close_menu();
+                }
+                for (word, label) in list {
+                    if ui.selectable_label(value == word, *label).clicked() {
+                        *value = word.to_string();
+                        changed = true;
+                        ui.close_menu();
+                    }
+                }
+                if let Some(h) = hint {
+                    ui.separator();
+                    ui.label(RichText::new(t("Eigener Bereich:", "Own range:")).color(MUTED));
+                    let r = ui.add(egui::TextEdit::singleline(value).hint_text(h).desired_width(190.0));
+                    changed |= r.changed();
+                    if entered(ui, &r) {
+                        ui.close_menu();
+                    }
+                }
+            });
+        };
+        let groups: Vec<_> = expr::GROUPS.iter().map(|g| (g.1[0], if en { g.3 } else { g.2 })).collect();
+        let dates: Vec<_> = expr::DATES.iter().map(|g| (g.0[0], if en { g.2 } else { g.1 })).collect();
+        let sizes: Vec<_> = expr::SIZES.iter().map(|g| (g.0[0], if en { g.3 } else { g.2 })).collect();
+        drop(ui, t("Art", "Kind"), &mut self.group, &groups, None);
+        drop(ui, t("Geändert", "Modified"), &mut self.date, &dates, Some("1.6.2026..30.6.2026"));
+        drop(ui, t("Größe", "Size"), &mut self.size, &sizes, Some("10MB..50MB"));
+        changed
+    }
+
+    /// Current search as it goes into the history.
+    fn current(&self) -> Saved {
+        let q = Query { scope: vec![], ..self.query.clone() };
+        let mut parts: Vec<String> = [&q.name, &q.group, &q.date, &q.size, &q.types].iter().filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string()).collect();
+        if !q.content.is_empty() {
+            parts.push(format!("\"{}\"", q.content));
+        }
+        Saved { title: parts.join(" · "), roots: self.set.roots.clone(), query: q }
+    }
+
+    fn remember(&mut self) {
+        if self.query.is_empty() || self.error.is_some() || self.shot.is_some() {
+            return;
+        }
+        let c = self.current();
+        self.set.recent.retain(|r| *r != c);
+        self.set.recent.insert(0, c);
+        self.set.recent.truncate(15);
+        self.save_settings();
+    }
+
+    fn recall(&mut self, s: Saved) {
+        let q = s.query;
+        self.set.roots = s.roots;
+        (self.name, self.content, self.types, self.size, self.date, self.group) = (q.name, q.content, q.types, q.size, q.date, q.group);
+        (self.kind, self.flat) = (q.kind, q.flat);
+        let o = &mut self.set;
+        (o.name_regex, o.name_case, o.full_path, o.content_regex, o.content_case, o.binary) = (q.name_regex, q.name_case, q.full_path, q.content_regex, q.content_case, q.binary);
+        (o.skip_noise, o.hide_hidden, o.in_zip, o.no_docs) = (q.skip_noise, q.hide_hidden, q.in_zip, q.no_docs);
+    }
+
+    fn history(&mut self, ui: &mut egui::Ui, now: &mut bool) {
+        let mut pick = None;
+        ui.menu_button(t("Verlauf", "History"), |ui| {
+            ui.set_max_width(420.0);
+            let line = |ui: &mut egui::Ui, s: &Saved| ui.add(egui::Button::new(&s.title).frame(false).truncate()).on_hover_text(&s.roots).clicked();
+            if ui.add_enabled(!self.query.is_empty(), egui::Button::new(t("Diese Suche speichern", "Save this search"))).clicked() {
+                let c = self.current();
+                if !self.set.stored.contains(&c) {
+                    self.set.stored.push(c);
+                    self.save_settings();
+                }
+            }
+            if !self.set.stored.is_empty() {
+                ui.separator();
+                ui.label(RichText::new(t("Gespeichert", "Saved")).color(MUTED));
+                let mut gone = None;
+                for (i, s) in self.set.stored.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        if ui.small_button("✕").on_hover_text(t("Entfernen", "Remove")).clicked() {
+                            gone = Some(i);
+                        }
+                        if line(ui, s) {
+                            pick = Some(s.clone());
+                        }
+                    });
+                }
+                if let Some(i) = gone {
+                    self.set.stored.remove(i);
+                    self.save_settings();
+                }
+            }
+            if !self.set.recent.is_empty() {
+                ui.separator();
+                ui.label(RichText::new(t("Letzte Suchen", "Recent searches")).color(MUTED));
+                for s in &self.set.recent {
+                    if line(ui, s) {
+                        pick = Some(s.clone());
+                    }
+                }
+                if ui.button(t("Verlauf löschen", "Clear history")).clicked() {
+                    self.set.recent.clear();
+                    self.save_settings();
+                }
+            }
+            if pick.is_some() {
+                ui.close_menu();
+            }
+        });
+        if let Some(s) = pick {
+            self.recall(s);
+            *now = true;
+        }
+    }
+
+    fn help(&mut self, ctx: &egui::Context) {
+        let rows = [
+            ("rechnung 2026", "invoice 2026", "beide Wörter im Namen", "both words in the name"),
+            ("\"rechnung 2026\"", "\"invoice 2026\"", "genau dieser Text", "exactly this text"),
+            ("*.hex;*.bin", "*.hex;*.bin", "Platzhalter, eines von beiden", "wildcards, one of them"),
+            ("usb ODER kabel", "usb OR cable", "eines der Wörter", "one of the words"),
+            ("bericht NICHT alt   bericht -alt", "report NOT old   report -old", "ohne dieses Wort", "without this word"),
+            ("größe:>10MB   größe:1MB..5MB   größe:leer", "size:>10MB   size:1MB..5MB   size:empty", "Dateigröße", "file size"),
+            ("datum:heute   datum:7d   datum:2026-12", "date:today   date:7d   date:2026-12", "zuletzt geändert", "last modified"),
+            ("datum:>1.6.2026   erstellt:2025", "date:>2026-06-01   created:2025", "ab einem Tag, Erstelldatum", "after a day, date of creation"),
+            ("art:bild   art:dokument   art:musik", "kind:picture   kind:document   kind:music", "Art der Datei", "kind of file"),
+            ("endung:c,h", "ext:c,h", "Dateiendung", "file extension"),
+            ("ordner:projekte", "folder:projects", "Teil des Ordnerpfads", "part of the folder path"),
+            ("inhalt:\"void main\"", "content:\"void main\"", "Text in der Datei (mit Enter)", "text inside the file (with Enter)"),
+            ("ist:versteckt", "is:hidden", "versteckte Dateien", "hidden files"),
+        ];
+        let mut open = self.help;
+        egui::Window::new(t("Suchbegriffe", "Search terms")).open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 40.0]).show(ctx, |ui| {
+            egui::ScrollArea::vertical().max_height((ctx.screen_rect().height() - 160.0).max(120.0)).show(ui, |ui| {
+                egui::Grid::new("help").num_columns(2).spacing([24.0, 7.0]).show(ui, |ui| {
+                    for (a, b, c, d) in rows {
+                        ui.label(RichText::new(t(a, b)).monospace().color(ACCENT));
+                        ui.label(t(c, d));
+                        ui.end_row();
+                    }
+                });
+                ui.add_space(6.0);
+                ui.label(RichText::new(t("Alles lässt sich kombinieren, auch mit Klammern. Deutsche und englische Wörter gelten immer.", "Everything can be combined, also with brackets. German and English words always work.")).color(MUTED));
+            });
+        });
+        self.help = open;
     }
 
     fn menu(&mut self, ui: &mut egui::Ui, now: &mut bool) {
@@ -670,7 +889,7 @@ impl App {
                     if !busy {
                         ui.label(RichText::new(format!("{:.2} s", st.millis.load(Relaxed) as f64 / 1000.0)).color(MUTED));
                     }
-                    if !self.query.content.is_empty() {
+                    if self.reads {
                         ui.label(RichText::new(format!("{} {} · {}", num(st.files_read.load(Relaxed)), t("Dateien gelesen", "files read"), shell::size(st.bytes_read.load(Relaxed)))).color(MUTED));
                         let mut why = vec![];
                         for (n, s) in [(&st.binary, t("Binärdateien", "binary files")), (&st.unreadable, t("nicht lesbar", "unreadable")), (&st.cloud, t("nur in der Cloud", "only in the cloud"))] {
@@ -781,7 +1000,7 @@ impl App {
         }
         let Some(sh) = self.hits_index.clone() else { return };
         let ix = sh.index.read().unwrap();
-        let with_content = !self.query.content.is_empty();
+        let with_content = self.reads || self.query.in_zip;
         let w = ui.available_width();
         let mut tb = TableBuilder::new(ui)
             .striped(true)
@@ -790,7 +1009,7 @@ impl App {
             .auto_shrink(false)
             .column(Column::initial(w * 0.30).range(80.0..=(w - 520.0).max(120.0)).clip(true).resizable(true))
             .column(Column::exact(64.0).clip(true))
-            .column(Column::remainder().at_least(80.0).clip(true));
+            .column(Column::remainder().at_least(60.0).clip(true));
         if with_content {
             tb = tb.column(Column::exact(80.0));
         }
@@ -802,7 +1021,7 @@ impl App {
         }
         let mut cols = vec![(Col::Name, t("Name", "Name")), (Col::Type, t("Typ", "Type")), (Col::Folder, t("Ordner", "Folder"))];
         if with_content {
-            cols.push((Col::Matches, t("Zeilen", "Lines")));
+            cols.push((Col::Matches, t("Stellen", "Matches")));
         }
         cols.extend([(Col::Size, t("Größe", "Size")), (Col::Date, t("Geändert", "Modified"))]);
         let mut sort = self.sort;
@@ -831,7 +1050,7 @@ impl App {
                     let icon = if e.is_dir() { "🗀" } else { "🗋" };
                     ui.add(egui::Label::new(RichText::new(icon).color(if e.is_dir() { MARK } else { MUTED })).selectable(false));
                     let name = ix.name(e);
-                    let spans: Vec<_> = self.mark.iter().flat_map(|m| m.find_iter(name).take(20)).map(|m| (m.start(), m.end())).filter(|s| s.1 - s.0 < name.len()).collect();
+                    let spans: Vec<_> = spans(&self.mark, name);
                     ui.add(egui::Label::new(marked(name, &spans, FontId::proportional(14.0), Color32::from_gray(230))).truncate().selectable(false));
                 });
                 row.col(|ui| {
@@ -887,6 +1106,9 @@ impl App {
 
     fn act(&mut self, ctx: &egui::Context, row: usize, what: u8) {
         let Some(p) = self.path(row) else { return };
+        if what < 2 {
+            self.remember();
+        }
         match what {
             0 => {
                 if !shell::open(&p) {
@@ -949,7 +1171,11 @@ impl App {
     fn keys(&mut self, ctx: &egui::Context) {
         let typing = ctx.wants_keyboard_input();
         let (up, down, enter, f5, esc) = ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown), i.key_pressed(Key::Enter), i.key_pressed(Key::F5), i.key_pressed(Key::Escape)));
+        if ctx.input(|i| i.key_pressed(Key::F1)) {
+            self.help = !self.help;
+        }
         if f5 {
+            self.typed = None;
             self.index = None;
             self.start_search(ctx);
         }
@@ -1024,6 +1250,7 @@ impl eframe::App for App {
         self.poll(ctx);
         self.keys(ctx);
         self.update_bar(ctx);
+        self.help(ctx);
         self.top(ctx);
         self.status(ctx);
         self.preview(ctx);
@@ -1060,6 +1287,18 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, hint: &str) -> bool {
         *on = !*on;
     }
     r.clicked()
+}
+
+/// Matches of all patterns in a name, in order and without overlaps.
+fn spans(marks: &[regex::Regex], name: &str) -> Vec<(usize, usize)> {
+    let mut v: Vec<_> = marks.iter().flat_map(|m| m.find_iter(name).take(20)).map(|m| (m.start(), m.end())).filter(|s| s.1 > s.0 && s.1 - s.0 < name.len()).collect();
+    v.sort_unstable();
+    let mut end = 0;
+    v.retain(|s| s.0 >= end && {
+        end = s.1;
+        true
+    });
+    v
 }
 
 /// Text with highlighted matches.

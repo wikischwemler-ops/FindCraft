@@ -20,7 +20,45 @@ fn sample() -> tempfile::TempDir {
     w("bin/data.bin", b"\0\x01\x02TODO: bin\0");
     w("ab/other.txt", b"nothing\n");
     w("empty.txt", b"");
+    w("a/data.zip", &zip(&[("src/kern.rs", "fn main() {}"), ("lies.txt", "x")]));
+    w("doc/brief.docx", &zip(&[("word/document.xml", "<w:document><w:p><w:r><w:t>Sehr geehrte Gr</w:t></w:r><w:r><w:t>\u{fc}\u{df}e &amp; Dank</w:t></w:r></w:p></w:document>"), ("word/styles.xml", "<a>Dank</a>")]));
+    w("doc/tabelle.xlsx", &zip(&[("xl/sharedStrings.xml", "<sst><si><t>Rechnung</t></si></sst>"), ("xl/worksheets/sheet1.xml", "<worksheet><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>471199</v></c></worksheet>")]));
+    w("doc/blatt.pdf", &pdf("Messprotokoll Motor"));
+    w("doc/kaputt.pdf", b"%PDF-1.4\nkein echtes PDF");
     t
+}
+
+fn zip(files: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+    for (n, t) in files {
+        z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(t.as_bytes()).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+/// Smallest valid PDF with one line of text.
+fn pdf(text: &str) -> Vec<u8> {
+    let stream = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".into(),
+        format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+    ];
+    let mut out = String::from("%PDF-1.4\n");
+    let mut at = vec![];
+    for (i, o) in objects.iter().enumerate() {
+        at.push(out.len());
+        out += &format!("{} 0 obj\n{o}\nendobj\n", i + 1);
+    }
+    let xref = out.len();
+    out += &format!("xref\n0 {}\n0000000000 65535 f \n", at.len() + 1);
+    at.iter().for_each(|a| out += &format!("{a:010} 00000 n \n"));
+    out += &format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", at.len() + 1);
+    out.into_bytes()
 }
 
 fn run(root: &Path, scope: &Path, q: Query) -> BTreeSet<String> {
@@ -72,7 +110,7 @@ fn contents() {
     assert_eq!(run(t.path(), t.path(), Query { skip_noise: true, ..q("TODO") }), set(&["Notes.TXT"]));
     assert_eq!(run(t.path(), t.path(), Query { content_regex: true, ..q(r"^:[0-9A-F]+$") }), set(&["firmware.hex"]));
     // UTF-8, UTF-16 and old Windows encoding
-    assert_eq!(run(t.path(), t.path(), q("grüße")), set(&["Notes.TXT", "ansi.txt", "wide.txt"]));
+    assert_eq!(run(t.path(), t.path(), q("grüße")), set(&["Notes.TXT", "ansi.txt", "wide.txt", "brief.docx"]));
     assert_eq!(run(t.path(), t.path(), Query { name: "*.hex".into(), ..q("todo") }), set(&[]));
 }
 
@@ -115,4 +153,52 @@ fn roots() {
     let p = t.path().to_string_lossy().into_owned();
     assert_eq!(index::parse_roots(&format!("{p}\\a;{p}; {p}\\")).unwrap().len(), 1);
     assert!(index::parse_roots(&format!("{p}\\missing")).is_err());
+}
+
+#[test]
+fn documents() {
+    let t = sample();
+    let q = |c: &str| Query { content: c.into(), ..Default::default() };
+    assert_eq!(run(t.path(), t.path(), q("grüße & dank")), set(&["brief.docx"]));
+    assert_eq!(run(t.path(), t.path(), q("rechnung")), set(&["tabelle.xlsx"]));
+    assert_eq!(run(t.path(), t.path(), q("471199")), set(&["tabelle.xlsx"]));
+    assert_eq!(run(t.path(), t.path(), q("messprotokoll")), set(&["blatt.pdf"]));
+    assert_eq!(run(t.path(), t.path(), Query { no_docs: true, ..q("grüße & dank") }), set(&[]));
+    // The same through the search language
+    assert_eq!(run(t.path(), t.path(), Query { name: "*.docx inhalt:geehrte".into(), ..Default::default() }), set(&["brief.docx"]));
+}
+
+#[test]
+fn inside_zip() {
+    let t = sample();
+    let q = Query { name: "*.rs".into(), ..Default::default() };
+    assert_eq!(run(t.path(), t.path(), q.clone()), set(&[]));
+    assert_eq!(run(t.path(), t.path(), Query { in_zip: true, ..q }), set(&["data.zip"]));
+    // Archive and content both match: still one hit
+    assert_eq!(run(t.path(), t.path(), Query { name: "data.zip ODER lies".into(), in_zip: true, ..Default::default() }), set(&["data.zip"]));
+}
+
+#[test]
+fn without_subfolders() {
+    let t = sample();
+    let q = Query { name: "*.*".into(), flat: true, ..Default::default() };
+    assert_eq!(run(t.path(), t.path(), q.clone()), set(&["empty.txt"]));
+    assert_eq!(run(t.path(), &t.path().join("a"), q), set(&["firmware.hex", "data.zip"]));
+    let sh = index::scan_with(index::parse_roots(&t.path().to_string_lossy()).unwrap(), true);
+    while !sh.is_done() {
+        std::thread::yield_now();
+    }
+    assert_eq!(sh.index.read().unwrap().dirs.len(), 1);
+    assert!(!sh.covers(&sh.roots));
+}
+
+#[test]
+fn hidden_files() {
+    let t = sample();
+    let hide = |p: &str| assert!(std::process::Command::new("attrib").arg("+h").arg(t.path().join(p)).status().unwrap().success());
+    hide("empty.txt");
+    hide("a");
+    let q = Query { name: "*.txt".into(), hide_hidden: true, ..Default::default() };
+    assert_eq!(run(t.path(), t.path(), q), set(&["other.txt", "todo.txt"]));
+    assert_eq!(run(t.path(), t.path(), Query { name: "ist:versteckt".into(), ..Default::default() }), set(&["a", "empty.txt"]));
 }

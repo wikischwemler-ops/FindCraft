@@ -3,6 +3,7 @@
 Deutsch
 - Namen: Teil des Namens, Platzhalter (*.hex;*.bin) oder regulärer Ausdruck.
 - Inhalte: Text oder regulärer Ausdruck, mit Vorschau der Fundstellen.
+- Filter für Art, Datum, Größe und Endung; Word, Excel, PDF und ZIP.
 - Dateitypen nach Häufigkeit, ein Klick filtert.
 - Rechtsklick auf Ordner und Laufwerke startet die Suche dort. Unter
   Windows 11 steht der Eintrag unter "Weitere Optionen anzeigen".
@@ -12,6 +13,7 @@ Deutsch
 English
 - Names: part of the name, wildcards (*.hex;*.bin) or regular expression.
 - Contents: text or regular expression, with a preview of the matches.
+- Filters for kind, date, size and extension; Word, Excel, PDF and ZIP.
 - File types by frequency, one click filters.
 - Right-click on folders and drives starts the search there. On Windows 11
   the entry is below "Show more options".

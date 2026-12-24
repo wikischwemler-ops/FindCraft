@@ -10,6 +10,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const DIR: u8 = 1;
 /// Content is only in the cloud (OneDrive …): reading it would start a download.
 pub const CLOUD: u8 = 2;
+/// Hidden or system file.
+pub const HIDDEN: u8 = 4;
+
+/// Properties of a folder that hold for everything below it.
+pub const IN_NOISE: u8 = 1;
+pub const IN_HIDDEN: u8 = 2;
 
 /// Folders with generated or third-party files that developers usually do not search.
 const NOISE: [&str; 9] = [".git", "node_modules", "target", "__pycache__", ".venv", ".vs", ".gradle", ".pio", "$recycle.bin"];
@@ -23,6 +29,24 @@ pub struct Entry {
     pub size: u64,
     /// Seconds since 1970 (0 = unknown).
     pub mtime: i64,
+    /// Time of creation, like `mtime`.
+    pub ctime: i64,
+}
+
+/// What a search condition looks at.
+pub struct Item<'a> {
+    pub name: &'a str,
+    pub folder: &'a str,
+    pub size: u64,
+    pub mtime: i64,
+    pub ctime: i64,
+    pub flags: u8,
+}
+
+impl Item<'_> {
+    pub fn is_dir(&self) -> bool {
+        self.flags & DIR != 0
+    }
 }
 
 impl Entry {
@@ -34,8 +58,8 @@ impl Entry {
 #[derive(Default)]
 pub struct Index {
     pub entries: Vec<Entry>,
-    /// Full path of each folder, and whether it lies below a "noise" folder.
-    pub dirs: Vec<(String, bool)>,
+    /// Full path of each folder, with `IN_NOISE` and `IN_HIDDEN`.
+    pub dirs: Vec<(String, u8)>,
     names: String,
 }
 
@@ -47,17 +71,20 @@ impl Index {
     pub fn folder(&self, e: &Entry) -> &str {
         &self.dirs[e.dir as usize].0
     }
+    pub fn item<'a>(&'a self, e: &Entry) -> Item<'a> {
+        Item { name: self.name(e), folder: self.folder(e), size: e.size, mtime: e.mtime, ctime: e.ctime, flags: e.flags }
+    }
     pub fn path(&self, e: &Entry) -> String {
         join(self.folder(e), self.name(e))
     }
     /// Adds a folder with its children. Fails only if the names exceed 4 GB.
-    fn add(&mut self, path: String, noise: bool, children: &[Child]) -> bool {
+    fn add(&mut self, path: String, inherit: u8, children: &[Child]) -> bool {
         let dir = self.dirs.len() as u32;
-        self.dirs.push((path, noise));
+        self.dirs.push((path, inherit));
         for c in children {
             let (Ok(off), Ok(len)) = (u32::try_from(self.names.len()), u16::try_from(c.name.len())) else { return false };
             self.names.push_str(&c.name);
-            self.entries.push(Entry { dir, off, len, flags: c.flags, size: c.size, mtime: c.mtime });
+            self.entries.push(Entry { dir, off, len, flags: c.flags, size: c.size, mtime: c.mtime, ctime: c.ctime });
         }
         true
     }
@@ -86,11 +113,14 @@ struct Child {
     flags: u8,
     size: u64,
     mtime: i64,
+    ctime: i64,
 }
 
 /// An index together with its progress; shared between scanner, search and GUI.
 pub struct Shared {
     pub roots: Vec<String>,
+    /// Only the roots themselves were read, not their subfolders.
+    pub shallow: bool,
     pub index: RwLock<Index>,
     pub done: AtomicBool,
     pub cancel: AtomicBool,
@@ -105,8 +135,8 @@ pub fn now() -> u64 {
 }
 
 impl Shared {
-    fn new(roots: Vec<String>, taken: u64) -> Self {
-        Shared { roots, index: Default::default(), done: false.into(), cancel: false.into(), denied: 0.into(), taken: taken.into() }
+    fn new(roots: Vec<String>, shallow: bool, taken: u64) -> Self {
+        Shared { roots, shallow, index: Default::default(), done: false.into(), cancel: false.into(), denied: 0.into(), taken: taken.into() }
     }
     pub fn is_done(&self) -> bool {
         self.done.load(Relaxed)
@@ -116,7 +146,7 @@ impl Shared {
     }
     /// True if every one of `roots` lies inside this index.
     pub fn covers(&self, roots: &[String]) -> bool {
-        roots.iter().all(|r| in_scope(r, &self.roots))
+        !self.shallow && roots.iter().all(|r| in_scope(r, &self.roots))
     }
 }
 
@@ -157,11 +187,15 @@ pub fn parse_roots(text: &str) -> Result<Vec<String>, String> {
 
 /// Starts the parallel scan in the background.
 pub fn scan(roots: Vec<String>) -> Arc<Shared> {
-    let shared = Arc::new(Shared::new(roots, now()));
+    scan_with(roots, false)
+}
+
+pub fn scan_with(roots: Vec<String>, shallow: bool) -> Arc<Shared> {
+    let shared = Arc::new(Shared::new(roots, shallow, now()));
     let sh = shared.clone();
     std::thread::spawn(move || {
         let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let run = || rayon::scope(|s| sh.roots.iter().for_each(|r| walk(s, r.clone(), false, &sh)));
+        let run = || rayon::scope(|s| sh.roots.iter().for_each(|r| walk(s, r.clone(), 0, &sh)));
         match rayon::ThreadPoolBuilder::new().num_threads((cores * 2).min(32)).build() {
             Ok(pool) => pool.install(run),
             Err(_) => run(),
@@ -171,7 +205,7 @@ pub fn scan(roots: Vec<String>) -> Arc<Shared> {
     shared
 }
 
-fn walk<'s>(s: &rayon::Scope<'s>, path: String, noise: bool, sh: &'s Shared) {
+fn walk<'s>(s: &rayon::Scope<'s>, path: String, inherit: u8, sh: &'s Shared) {
     if sh.cancel.load(Relaxed) {
         return;
     }
@@ -192,15 +226,23 @@ fn walk<'s>(s: &rayon::Scope<'s>, path: String, noise: bool, sh: &'s Shared) {
         if is_cloud_only(&m) {
             flags |= CLOUD;
         }
+        if attrs(&m) & 6 != 0 {
+            flags |= HIDDEN;
+        }
         // Links and junctions are listed but not followed (no loops, no duplicates).
         if ft.is_dir() && !ft.is_symlink() {
-            sub.push((join(&path, &name), noise || NOISE.iter().any(|n| name.eq_ignore_ascii_case(n))));
+            let noise = NOISE.iter().any(|n| name.eq_ignore_ascii_case(n)) as u8 * IN_NOISE;
+            sub.push((join(&path, &name), inherit | noise | if flags & HIDDEN != 0 { IN_HIDDEN } else { 0 }));
         }
-        let mtime = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
-        children.push(Child { name, flags, size: if flags & DIR != 0 { 0 } else { m.len() }, mtime });
+        let unix = |t: io::Result<SystemTime>| t.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
+        let (mtime, ctime) = (unix(m.modified()), unix(m.created()));
+        children.push(Child { name, flags, size: if flags & DIR != 0 { 0 } else { m.len() }, mtime, ctime });
     }
-    if !sh.index.write().unwrap().add(path, noise, &children) {
+    if !sh.index.write().unwrap().add(path, inherit, &children) {
         sh.cancel.store(true, Relaxed);
+        return;
+    }
+    if sh.shallow {
         return;
     }
     for (p, n) in sub {
@@ -226,7 +268,7 @@ fn is_cloud_only(m: &std::fs::Metadata) -> bool {
 
 // ---- copy on disk ----
 
-const MAGIC: &[u8; 8] = b"FCIDX\0\0\x01";
+const MAGIC: &[u8; 8] = b"FCIDX\0\0\x02";
 
 pub fn cache_file() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("FindCraft").join("index.bin")
@@ -270,7 +312,7 @@ pub fn save(sh: &Shared, file: &Path) -> io::Result<()> {
     w.write_all(&(ix.dirs.len() as u32).to_le_bytes())?;
     for (p, n) in &ix.dirs {
         put_str(&mut w, p)?;
-        w.write_all(&[*n as u8])?;
+        w.write_all(&[*n])?;
     }
     put_str(&mut w, &ix.names)?;
     w.write_all(&(ix.entries.len() as u32).to_le_bytes())?;
@@ -280,6 +322,7 @@ pub fn save(sh: &Shared, file: &Path) -> io::Result<()> {
         w.write_all(&[e.flags])?;
         w.write_all(&e.size.to_le_bytes())?;
         w.write_all(&e.mtime.to_le_bytes())?;
+        w.write_all(&e.ctime.to_le_bytes())?;
     }
     drop(ix);
     w.into_inner().map_err(|e| e.into_error())?;
@@ -300,22 +343,22 @@ pub fn load(file: &Path) -> io::Result<Shared> {
     let mut ix = Index::default();
     for _ in 0..u32::from_le_bytes(get(&mut r)?) {
         let p = get_str(&mut r)?;
-        ix.dirs.push((p, get::<1>(&mut r)?[0] != 0));
+        ix.dirs.push((p, get::<1>(&mut r)?[0]));
     }
     ix.names = get_str(&mut r)?;
     let mut off = 0usize;
     for _ in 0..u32::from_le_bytes(get(&mut r)?) {
-        let b: [u8; 23] = get(&mut r)?;
+        let b: [u8; 31] = get(&mut r)?;
         let dir = u32::from_le_bytes(b[0..4].try_into().unwrap());
         let len = u16::from_le_bytes(b[4..6].try_into().unwrap());
-        let e = Entry { dir, off: off as u32, len, flags: b[6], size: u64::from_le_bytes(b[7..15].try_into().unwrap()), mtime: i64::from_le_bytes(b[15..23].try_into().unwrap()) };
+        let e = Entry { dir, off: off as u32, len, flags: b[6], size: u64::from_le_bytes(b[7..15].try_into().unwrap()), mtime: i64::from_le_bytes(b[15..23].try_into().unwrap()), ctime: i64::from_le_bytes(b[23..31].try_into().unwrap()) };
         if dir as usize >= ix.dirs.len() || ix.names.get(off..off + len as usize).is_none() {
             return Err(bad());
         }
         off += len as usize;
         ix.entries.push(e);
     }
-    let sh = Shared::new(roots, taken);
+    let sh = Shared::new(roots, false, taken);
     sh.denied.store(denied, Relaxed);
     *sh.index.write().unwrap() = ix;
     sh.done.store(true, Relaxed);

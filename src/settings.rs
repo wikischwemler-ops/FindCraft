@@ -9,6 +9,15 @@ pub fn t(de: &'static str, en: &'static str) -> &'static str {
     if ENGLISH.load(Relaxed) { en } else { de }
 }
 
+/// A search from the history or a stored one.
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub title: String,
+    pub roots: String,
+    pub query: findcraft::query::Query,
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -22,6 +31,11 @@ pub struct Settings {
     pub content_case: bool,
     pub binary: bool,
     pub skip_noise: bool,
+    pub hide_hidden: bool,
+    pub in_zip: bool,
+    pub no_docs: bool,
+    pub recent: Vec<Saved>,
+    pub stored: Vec<Saved>,
 }
 
 impl Default for Settings {
@@ -37,6 +51,11 @@ impl Default for Settings {
             content_case: false,
             binary: false,
             skip_noise: false,
+            hide_hidden: false,
+            in_zip: false,
+            no_docs: false,
+            recent: vec![],
+            stored: vec![],
         }
     }
 }

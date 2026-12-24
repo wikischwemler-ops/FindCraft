@@ -1,11 +1,12 @@
 //! Runs a query over an index (also while the index still grows) and streams the hits.
-use crate::index::{extension, in_scope, Entry, Index, Shared, CLOUD};
-use crate::query::{Kind, Query};
+use crate::docs;
+use crate::expr::Expr;
+use crate::index::{extension, in_scope, Entry, Index, Item, Shared, CLOUD, DIR, HIDDEN, IN_HIDDEN, IN_NOISE};
+use crate::query::Query;
 use grep_matcher::{LineTerminator, Matcher};
 use grep_regex::RegexMatcher;
 use grep_searcher::{BinaryDetection, Encoding, Searcher, SearcherBuilder, Sink, SinkFinish, SinkMatch};
 use rayon::prelude::*;
-use regex::Regex;
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -65,16 +66,14 @@ impl Drop for Search {
 
 /// Starts the search. `wake` is called when new hits are there and at the end.
 pub fn start(shared: Arc<Shared>, q: &Query, wake: impl Fn() + Send + Sync + 'static) -> Result<Search, String> {
-    let names = q.name_matcher()?;
-    let content = q.content_matcher()?;
-    let types = q.type_list();
+    let c = q.compile()?;
     let q = q.clone();
     let (tx, rx) = channel();
     let s = Search { rx, stats: Default::default(), done: Default::default(), cancel: Default::default() };
     let (stats, done, cancel) = (s.stats.clone(), s.done.clone(), s.cancel.clone());
     std::thread::spawn(move || {
         let t = Instant::now();
-        Run { shared, q, types, names, content, stats: stats.clone(), cancel, tx, wake: &wake }.run();
+        Run { shared, q, expr: c.expr, ansi: !c.content_text.is_ascii(), content: c.content, stats: stats.clone(), cancel, tx, wake: &wake }.run();
         stats.millis.store(t.elapsed().as_millis() as u64, Relaxed);
         done.store(true, Relaxed);
         wake();
@@ -85,8 +84,9 @@ pub fn start(shared: Arc<Shared>, q: &Query, wake: impl Fn() + Send + Sync + 'st
 struct Run<'a> {
     shared: Arc<Shared>,
     q: Query,
-    types: Vec<String>,
-    names: Option<Regex>,
+    expr: Expr,
+    /// The text has umlauts, so files in the old Windows encoding need a second look.
+    ansi: bool,
     content: Option<RegexMatcher>,
     stats: Arc<Stats>,
     cancel: Arc<AtomicBool>,
@@ -109,9 +109,15 @@ impl Run<'_> {
                 .par_iter()
                 .enumerate()
                 .with_min_len(4096)
-                .map_init(|| (self.names.clone(), String::new()), |(re, buf), (i, e)| self.accept(&ix, e, re.as_ref(), scoped, buf).then_some((pos + i) as u32))
+                .map_init(|| (self.expr.clone(), String::new()), |(x, buf), (i, e)| self.accept(&ix, e, x, scoped, buf).then_some((pos + i) as u32))
                 .flatten()
                 .collect();
+            let zips: Vec<(u32, String)> = if self.q.in_zip && self.content.is_none() {
+                let is_zip = |e: &Entry| !e.is_dir() && e.flags & CLOUD == 0 && extension(ix.name(e)).eq_ignore_ascii_case("zip") && self.in_place(&ix, e, scoped);
+                (pos..end).filter(|&i| is_zip(&ix.entries[i])).map(|i| (i as u32, ix.path(&ix.entries[i]))).collect()
+            } else {
+                vec![]
+            };
             pos = end;
             if self.content.is_some() {
                 let files: Vec<(u32, String)> = found.iter().map(|&i| (i, ix.path(&ix.entries[i as usize]))).collect();
@@ -119,8 +125,11 @@ impl Run<'_> {
                 self.contents(&files);
             } else {
                 drop(ix);
-                if !found.is_empty() {
-                    let _ = self.tx.send(found.into_iter().map(|entry| Hit { entry, count: 0, lines: vec![] }).collect());
+                let inside = self.archives(&zips);
+                if !found.is_empty() || !inside.is_empty() {
+                    // An archive that matches itself and by its contents is one hit.
+                    let found = found.into_iter().filter(|e| !inside.iter().any(|h| h.entry == *e));
+                    let _ = self.tx.send(found.map(|entry| Hit { entry, count: 0, lines: vec![] }).chain(inside.iter().cloned()).collect());
                     (self.wake)();
                 }
             }
@@ -133,38 +142,21 @@ impl Run<'_> {
         }
     }
 
-    fn is_type(&self, ext: &str) -> bool {
-        self.types.iter().any(|t| t.eq_ignore_ascii_case(ext) || (!ext.is_ascii() && *t == ext.to_lowercase()))
+    /// Does the entry lie where the search looks?
+    fn in_place(&self, ix: &Index, e: &Entry, scoped: bool) -> bool {
+        let inherit = ix.dirs[e.dir as usize].1;
+        if (self.q.skip_noise && inherit & IN_NOISE != 0) || (self.q.hide_hidden && (inherit & IN_HIDDEN != 0 || e.flags & HIDDEN != 0)) {
+            return false;
+        }
+        let folder = ix.folder(e);
+        if self.q.flat {
+            return self.q.scope.iter().any(|s| s.trim_end_matches('\\').eq_ignore_ascii_case(folder.trim_end_matches('\\')) || s.to_lowercase() == folder.to_lowercase());
+        }
+        !scoped || in_scope(folder, &self.q.scope)
     }
 
-    fn accept(&self, ix: &Index, e: &Entry, re: Option<&Regex>, scoped: bool, buf: &mut String) -> bool {
-        match self.q.kind {
-            Kind::Files if e.is_dir() => return false,
-            Kind::Folders if !e.is_dir() => return false,
-            _ => {}
-        }
-        if self.content.is_some() && e.is_dir() {
-            return false;
-        }
-        let name = ix.name(e);
-        if !self.types.is_empty() && (e.is_dir() || !self.is_type(extension(name))) {
-            return false;
-        }
-        let ok = match re {
-            None => true,
-            Some(re) if self.q.full_path => {
-                let d = ix.folder(e);
-                buf.clear();
-                buf.push_str(d);
-                if !d.ends_with('\\') {
-                    buf.push('\\');
-                }
-                buf.push_str(name);
-                re.is_match(buf)
-            }
-            Some(re) => re.is_match(name),
-        };
-        if !ok || (self.q.skip_noise && ix.dirs[e.dir as usize].1) || (scoped && !in_scope(ix.folder(e), &self.q.scope)) {
+    fn accept(&self, ix: &Index, e: &Entry, x: &Expr, scoped: bool, buf: &mut String) -> bool {
+        if (self.content.is_some() && e.is_dir()) || !x.matches(&ix.item(e), buf) || !self.in_place(ix, e, scoped) {
             return false;
         }
         if self.content.is_some() {
@@ -175,6 +167,38 @@ impl Run<'_> {
             return e.size > 0;
         }
         true
+    }
+
+    /// Names inside ZIP archives.
+    fn archives(&self, zips: &[(u32, String)]) -> Vec<Hit> {
+        zips.par_iter()
+            .with_max_len(1)
+            .map_init(
+                || (self.expr.clone(), String::new()),
+                |(x, buf), (entry, path)| {
+                    if self.cancel.load(Relaxed) {
+                        return None;
+                    }
+                    let Ok(list) = docs::zip_list(path) else {
+                        self.stats.unreadable.fetch_add(1, Relaxed);
+                        return None;
+                    };
+                    let (mut count, mut lines) = (0, vec![]);
+                    for m in &list {
+                        let (dir, name) = m.path.rsplit_once('\\').unwrap_or(("", &m.path));
+                        let folder = if dir.is_empty() { path.clone() } else { format!("{path}\\{dir}") };
+                        if x.matches(&Item { name, folder: &folder, size: m.size, mtime: m.mtime, ctime: 0, flags: if m.dir { DIR } else { 0 } }, buf) {
+                            count += 1;
+                            if lines.len() < MAX_LINES {
+                                lines.push(Line { number: count, text: m.path.clone(), spans: vec![] });
+                            }
+                        }
+                    }
+                    (count > 0).then_some(Hit { entry: *entry, count, lines })
+                },
+            )
+            .flatten()
+            .collect()
     }
 
     fn contents(&self, files: &[(u32, String)]) {
@@ -189,7 +213,6 @@ impl Run<'_> {
                 .build()
         };
         // Umlauts in old Windows (ANSI) files are other bytes than in UTF-8: try those files again.
-        let ansi = !self.q.content.is_ascii();
         files.par_iter().with_max_len(1).for_each_init(
             || (matcher.clone(), build(None), build(Some("windows-1252"))),
             |(m, utf8, latin), (entry, path)| {
@@ -197,8 +220,13 @@ impl Run<'_> {
                     return;
                 }
                 self.stats.files_read.fetch_add(1, Relaxed);
+                let ext = extension(path.rsplit('\\').next().unwrap_or(path));
+                if !self.q.no_docs && docs::is_document(ext) {
+                    self.document(m, utf8, *entry, path, ext);
+                    return;
+                }
                 let mut got = self.one(m, utf8, path, true);
-                if ansi && matches!(&got, Ok(c) if c.count == 0 && !c.binary) {
+                if self.ansi && matches!(&got, Ok(c) if c.count == 0 && !c.binary) {
                     got = self.one(m, latin, path, false);
                 }
                 match got {
@@ -218,6 +246,19 @@ impl Run<'_> {
                 }
             },
         );
+    }
+
+    fn document(&self, m: &RegexMatcher, s: &mut Searcher, entry: u32, path: &str, ext: &str) {
+        let mut c = Collect { m, lines: vec![], count: 0, binary: false };
+        let got = docs::text(path, ext).and_then(|t| s.search_slice(m, t.as_bytes(), &mut c));
+        self.stats.bytes_read.fetch_add(std::fs::metadata(path).map_or(0, |m| m.len()), Relaxed);
+        if got.is_err() {
+            self.stats.unreadable.fetch_add(1, Relaxed);
+        }
+        if c.count > 0 {
+            let _ = self.tx.send(vec![Hit { entry, count: c.count, lines: c.lines }]);
+            (self.wake)();
+        }
     }
 
     fn one<'m>(&self, m: &'m RegexMatcher, s: &mut Searcher, path: &str, count_bytes: bool) -> io::Result<Collect<'m>> {
