@@ -89,7 +89,7 @@ STEPS = {
     "en": ["1  Right-click a folder or drive", "2  Type a name: text, *.hex or regex", "3  Search the text inside files", "4  Filter by file type and open"],
 }
 MENU = {"de": ["Öffnen", "Mit FindCraft durchsuchen", "Eigenschaften"], "en": ["Open", "Search with FindCraft", "Properties"]}
-LABEL = {"de": ("Name", "Inhalt"), "en": ("Name", "Content")}
+LABEL = {"de": ("Name", "Text"), "en": ("Filename", "Text")}
 FILES = [("firmware-1.0.hex", "hex"), ("main.c", "c"), ("boot.hex", "hex"), ("uart.c", "c"), ("notes.txt", "txt")]
 
 
@@ -118,7 +118,7 @@ def frame(lang, step, k):
     typed = ["*.hex;*.c", "TODO"]
     vals = [typed[0][: k + 1] if step == 1 else typed[0], "" if step == 1 else typed[1][: (k + 1) // 2] if step == 2 else typed[1]]
     for i in range(2):
-        y = 115 + i * 55
+        y = 115 + (1 - i) * 55  # content comes first, as in the window
         d.text((40, y + 22), LABEL[lang][i], font=f, fill=MUTED, anchor="lm")
         d.rounded_rectangle([140, y, 920, y + 44], radius=9, fill=BG_BOT, outline=ACCENT if step == i + 1 else (60, 65, 75), width=2)
         d.text((158, y + 22), vals[i], font=font(24), fill=TEXT, anchor="lm")

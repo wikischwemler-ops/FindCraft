@@ -10,15 +10,34 @@ Sehr schnelle Dateisuche für Windows, geschrieben in Rust: nach **Namen** (Text
 
 ## Funktionen
 
-- **Name**: Teil des Namens, Platzhalter (`*.hex;*.bin`) oder Regex (`^fw_\d+\.(hex|bin)$`), auf Wunsch gegen den ganzen Pfad. Treffer erscheinen beim Tippen.
-- **Inhalt**: Klartext oder Regex, Start mit Enter. Erkennt UTF-8, UTF-16 und alte Windows-Kodierung (Umlaute). Binärdateien nur auf Wunsch.
-- **Endungen**, nur Dateien, nur Ordner, ohne Entwickler-Ordner (`.git`, `node_modules`, `target` …).
+- **Text in files** (Inhalt): Klartext oder Regex, Start mit Enter. Liest Textdateien (UTF-8, UTF-16, alte Windows-Kodierung) sowie Word, Excel, PowerPoint, OpenDocument, EPUB und PDF. Binärdateien nur auf Wunsch.
+- **Filename or file extension** (Name): mehrere Wörter, Platzhalter (`*.hex;*.bin`), `ODER`, `NICHT`, Klammern oder Regex (`^fw_\d+\.(hex|bin)$`). Treffer erscheinen beim Tippen.
+- **Filter** wie in der Explorer-Suche: Art, Änderungsdatum, Größe, Endung, mit oder ohne Unterordner, versteckte Dateien, Namen in ZIP-Archiven.
+- **Schalter wie in VS Code** direkt im Feld: `Aa` Groß-/Kleinschreibung (Alt+C), `ab` ganzes Wort (Alt+W), `.*` regulärer Ausdruck (Alt+R). Ein ungültiger Ausdruck wird sofort rot angezeigt.
+- **Verlauf** der letzten Suchen und gespeicherte Suchen.
 - **Dateitypen nach Häufigkeit** in der Seitenleiste; Strg+Klick wählt mehrere. Alle Spalten sind sortierbar.
 - **Explorer**: Rechtsklick auf Ordner oder Laufwerk → „Mit FindCraft durchsuchen“ (Windows 11: unter „Weitere Optionen anzeigen“).
-- Öffnen, im Explorer zeigen, Pfade kopieren, Liste speichern. Deutsch und Englisch.
+- **Trefferliste** mit Nummern; mehrere Treffer mit Strg, Umschalt oder Strg+A markieren. Strg+C kopiert die Dateien (im Explorer einfügen) und ihre Pfade (in Text einfügen); per Rechtsklick auch als Tabelle für Excel oder nur die Fundstellen.
+- Öffnen, im Explorer zeigen, Liste speichern. Oberfläche Englisch, im Menü auf Deutsch umstellbar; Tooltips an allen Feldern und Knöpfen.
 - Dateien, die nur in der Cloud liegen, werden nicht heruntergeladen; die Statuszeile nennt sie.
 
-Tasten: Enter sucht oder öffnet, Pfeiltasten wählen, F5 liest neu ein, Esc stoppt.
+Tasten: Enter sucht oder öffnet, Pfeiltasten, Bild auf/ab, Pos1 und Ende wählen, F1 erklärt die Suchbegriffe, F5 liest neu ein, Esc stoppt.
+
+## Suchbegriffe
+
+| Eingabe im Namensfeld | Bedeutung |
+|---|---|
+| `rechnung 2026` | beide Wörter im Namen |
+| `"rechnung 2026"` | genau dieser Text |
+| `usb ODER kabel`, `bericht -alt` | eines der Wörter, ohne dieses Wort |
+| `größe:>10MB`, `größe:1MB..5MB`, `größe:leer` | Dateigröße |
+| `datum:heute`, `datum:7d`, `datum:2026-12`, `datum:>1.6.2026` | zuletzt geändert |
+| `erstellt:2025` | Erstelldatum |
+| `art:bild`, `art:dokument`, `art:musik`, `art:code` | Art der Datei |
+| `endung:c,h`, `ordner:projekte` | Endung, Teil des Ordnerpfads |
+| `inhalt:"void main"` | Text in der Datei |
+
+Englisch geht genauso (`size:`, `date:`, `kind:`, `ext:`, `OR`, `NOT` …). F1 zeigt die Liste im Programm.
 
 ## Kommandozeile
 
@@ -26,6 +45,7 @@ Tasten: Enter sucht oder öffnet, Pfeiltasten wählen, F5 liest neu ein, Esc sto
 findc "*.hex" D:\projekte
 findc -r "^fw_\d+\.(hex|bin)$" D:\
 findc "" D:\projekte -t "c;h" -c TODO
+findc "art:bild größe:>5MB datum:jahr" D:\
 ```
 
 ## So ist es schnell
@@ -38,6 +58,7 @@ Gemessen auf einem Laptop mit 8 Threads, während andere Programme liefen:
 |---|---|---|
 | Namen, ganz neu eingelesen | 431.000 Einträge | 3 s |
 | Namen, ganz neu eingelesen | 1.788.000 Einträge | 55 s |
+| `größe:>10MB`, ganz neu eingelesen | 432.000 Einträge | 1,3 s |
 | Inhalt, Dateien zum ersten Mal gelesen | 1.615 Dateien, 28 MB | 5,2 s |
 | Inhalt, danach | 2.772 Dateien, 45 MB | 0,2 s |
 

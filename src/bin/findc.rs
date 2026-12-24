@@ -9,7 +9,7 @@ use std::time::Instant;
 #[derive(Parser)]
 #[command(name = "findc", version, about)]
 struct Args {
-    /// Name pattern: text, wildcards (*.hex;*.bin) or, with -r, a regular expression
+    /// Search as in the window: *.hex;*.bin  size:>1MB  date:week  kind:picture  a OR b  NOT c; with -r a regular expression
     name: String,
     /// Folders or drives (default: current folder)
     roots: Vec<String>,
@@ -28,6 +28,9 @@ struct Args {
     /// Match upper/lower case exactly
     #[arg(short = 's', long)]
     case: bool,
+    /// Match whole words only
+    #[arg(short, long)]
+    word: bool,
     /// Match NAME against the whole path
     #[arg(short, long)]
     path: bool,
@@ -37,6 +40,24 @@ struct Args {
     /// Skip .git, node_modules, target and similar folders
     #[arg(short = 'x', long)]
     skip_dev: bool,
+    /// Changed: today, week, 7d, 2026-12, ">2026-01-01", 2025..2026
+    #[arg(short, long, default_value = "")]
+    date: String,
+    /// Size: ">10MB", 1MB..5MB, empty, tiny, small, medium, large, huge
+    #[arg(short = 'S', long, default_value = "", allow_hyphen_values = true)]
+    size: String,
+    /// Without subfolders
+    #[arg(long)]
+    flat: bool,
+    /// Without hidden files and folders
+    #[arg(long)]
+    no_hidden: bool,
+    /// Also names inside ZIP archives
+    #[arg(short, long)]
+    zip: bool,
+    /// Do not read Office and PDF files
+    #[arg(long)]
+    no_docs: bool,
     /// Only print the number of hits and the time
     #[arg(long)]
     stats: bool,
@@ -50,9 +71,11 @@ fn main() {
     };
     let roots = if a.roots.is_empty() { ".".into() } else { a.roots.join(";") };
     let roots = index::parse_roots(&roots).unwrap_or_else(|e| fail(format!("folder not found: {e}")));
-    let q = Query { name: a.name, name_regex: a.regex, name_case: a.case, full_path: a.path, content: a.content, content_regex: a.content_regex, content_case: a.case, binary: a.binary, skip_noise: a.skip_dev, types: a.types, scope: roots.clone(), ..Default::default() };
+    // Damaged PDF files are counted, not reported one by one.
+    std::panic::set_hook(Box::new(|_| {}));
+    let q = Query { name: a.name, name_regex: a.regex, name_case: a.case, name_word: a.word, content_word: a.word, full_path: a.path, content: a.content, content_regex: a.content_regex, content_case: a.case, binary: a.binary, skip_noise: a.skip_dev, types: a.types, date: a.date, size: a.size, flat: a.flat, hide_hidden: a.no_hidden, in_zip: a.zip, no_docs: a.no_docs, scope: roots.clone(), ..Default::default() };
     let t = Instant::now();
-    let sh = index::scan(roots);
+    let sh = index::scan_with(roots, a.flat);
     let s = search::start(sh.clone(), &q, || {}).unwrap_or_else(|e| fail(e));
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     let mut n = 0u64;

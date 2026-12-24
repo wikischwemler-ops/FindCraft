@@ -3,7 +3,9 @@
 Deutsch
 - Namen: Teil des Namens, Platzhalter (*.hex;*.bin) oder regulärer Ausdruck.
 - Inhalte: Text oder regulärer Ausdruck, mit Vorschau der Fundstellen.
+- Filter für Art, Datum, Größe und Endung; Word, Excel, PDF und ZIP.
 - Dateitypen nach Häufigkeit, ein Klick filtert.
+- Treffer markieren und mit Strg+C als Dateien oder Pfade kopieren.
 - Rechtsklick auf Ordner und Laufwerke startet die Suche dort. Unter
   Windows 11 steht der Eintrag unter "Weitere Optionen anzeigen".
 - Die Liste der Dateinamen bleibt auf diesem PC (%LOCALAPPDATA%\FindCraft).
@@ -12,7 +14,9 @@ Deutsch
 English
 - Names: part of the name, wildcards (*.hex;*.bin) or regular expression.
 - Contents: text or regular expression, with a preview of the matches.
+- Filters for kind, date, size and extension; Word, Excel, PDF and ZIP.
 - File types by frequency, one click filters.
+- Select hits and copy them with Ctrl+C as files or paths.
 - Right-click on folders and drives starts the search there. On Windows 11
   the entry is below "Show more options".
 - The list of file names stays on this PC (%LOCALAPPDATA%\FindCraft).

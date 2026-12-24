@@ -1,6 +1,7 @@
 //! What to search for: name patterns (text, wildcards or regex) and content patterns.
+use crate::expr::{self, Expr};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
-use regex::{Regex, RegexBuilder};
+use regex::RegexBuilder;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
@@ -10,62 +11,113 @@ pub enum Kind {
     Folders,
 }
 
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Query {
     pub name: String,
     pub name_regex: bool,
     pub name_case: bool,
+    pub name_word: bool,
     /// Match the pattern against the whole path instead of the name.
     pub full_path: bool,
     pub content: String,
     pub content_regex: bool,
     pub content_case: bool,
+    pub content_word: bool,
     /// Also search binary files.
     pub binary: bool,
     pub kind: Kind,
     /// Only these file extensions, e.g. "c; h; hex" (empty = all).
     pub types: String,
+    /// Conditions as in the search language: ">10MB", "woche", "bild".
+    pub size: String,
+    pub date: String,
+    pub group: String,
     pub skip_noise: bool,
+    /// Leave out hidden and system files and everything below hidden folders.
+    pub hide_hidden: bool,
+    /// Only the folders themselves, without their subfolders.
+    pub flat: bool,
+    /// Also look for names inside ZIP archives.
+    pub in_zip: bool,
+    /// Do not read the text of Office and PDF files.
+    pub no_docs: bool,
     /// Folders the hits must lie in.
     pub scope: Vec<String>,
 }
 
+/// A query ready to run.
+pub struct Compiled {
+    pub expr: Expr,
+    pub content: Option<RegexMatcher>,
+    /// Content text, also if it came from `inhalt:…` in the name field.
+    pub content_text: String,
+}
+
 impl Query {
     pub fn is_empty(&self) -> bool {
-        self.name.trim().is_empty() && self.content.is_empty() && self.type_list().is_empty()
+        [&self.name, &self.types, &self.size, &self.date, &self.group].iter().all(|s| s.trim().is_empty()) && self.content.is_empty()
     }
 
-    /// "*.C, .h hex" → ["c", "h", "hex"]
-    pub fn type_list(&self) -> Vec<String> {
-        self.types.split([';', ',', ' ']).map(|s| s.trim().trim_start_matches("*.").trim_start_matches('.').to_lowercase()).filter(|s| !s.is_empty()).collect()
-    }
-
-    /// Matcher for names; `None` = every name.
-    pub fn name_matcher(&self) -> Result<Option<Regex>, String> {
+    pub fn compile(&self) -> Result<Compiled, String> {
         let t = self.name.trim();
-        if t.is_empty() {
-            return Ok(None);
+        let mut content_text = self.content.clone();
+        let mut all = vec![];
+        if self.name_regex && !t.is_empty() {
+            let r = RegexBuilder::new(&if self.name_word { expr::whole_word(t) } else { t.to_string() }).case_insensitive(!self.name_case).build().map_err(short)?;
+            all.push(if self.full_path { Expr::Path(r) } else { Expr::Name(r) });
+        } else {
+            let p = expr::parse_with(t, self.name_case, self.name_word, self.full_path)?;
+            all.push(p.expr);
+            if let Some(c) = p.content {
+                if !content_text.is_empty() {
+                    return Err("inhalt: / content: 2×".into());
+                }
+                content_text = c;
+            }
         }
-        let p = if self.name_regex { t.to_string() } else { simple_to_regex(t) };
-        if p.is_empty() {
-            return Ok(None);
+        let types = expr::type_list(&self.types);
+        if !types.is_empty() {
+            all.push(Expr::Ext(types));
         }
-        RegexBuilder::new(&p).case_insensitive(!self.name_case).build().map(Some).map_err(short)
+        if !self.size.trim().is_empty() {
+            all.push(Expr::Size(expr::parse_size(&self.size).ok_or_else(|| self.size.clone())?));
+        }
+        if !self.date.trim().is_empty() {
+            all.push(Expr::Modified(expr::parse_date(&self.date).ok_or_else(|| self.date.clone())?));
+        }
+        if !self.group.is_empty() {
+            all.push(expr::kind(&self.group).ok_or_else(|| self.group.clone())?);
+        }
+        match self.kind {
+            Kind::Files => all.push(Expr::IsDir(false)),
+            Kind::Folders => all.push(Expr::IsDir(true)),
+            Kind::All => {}
+        }
+        let content = if content_text.is_empty() {
+            None
+        } else {
+            let pattern = match (self.content_word, self.content_regex) {
+                (false, _) => content_text.clone(),
+                (true, true) => expr::whole_word(&content_text),
+                (true, false) => expr::whole_text(&content_text),
+            };
+            let m = RegexMatcherBuilder::new()
+                .case_insensitive(!self.content_case)
+                .fixed_strings(!self.content_regex && !self.content_word)
+                .line_terminator(Some(b'\n'))
+                .crlf(true)
+                .build(&pattern)
+                .map_err(short)?;
+            Some(m)
+        };
+        Ok(Compiled { expr: Expr::and(all), content, content_text })
     }
+}
 
-    pub fn content_matcher(&self) -> Result<Option<RegexMatcher>, String> {
-        if self.content.is_empty() {
-            return Ok(None);
-        }
-        RegexMatcherBuilder::new()
-            .case_insensitive(!self.content_case)
-            .fixed_strings(!self.content_regex)
-            .line_terminator(Some(b'\n'))
-            .crlf(true)
-            .build(&self.content)
-            .map(Some)
-            .map_err(short)
-    }
+/// Why a regular expression is invalid, if it is.
+pub fn regex_error(p: &str) -> Option<String> {
+    RegexBuilder::new(p).build().err().map(short)
 }
 
 /// The last line of a regex error holds the reason.
@@ -74,66 +126,28 @@ fn short(e: impl std::fmt::Display) -> String {
     s.lines().last().unwrap_or("").trim_start_matches("error: ").to_string()
 }
 
-/// "*.hex; *.bin; readme" → regex. A part with * or ? must match the whole name, plain text may
-/// be anywhere in it; parts separated by ";" are alternatives.
-fn simple_to_regex(t: &str) -> String {
-    t.split(';')
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .map(|p| {
-            if p.contains(['*', '?']) {
-                let body: String = p
-                    .chars()
-                    .map(|c| match c {
-                        '*' => ".*".to_string(),
-                        '?' => ".".to_string(),
-                        c => regex::escape(&c.to_string()),
-                    })
-                    .collect();
-                format!("(?:^{body}$)")
-            } else {
-                format!("(?:{})", regex::escape(p))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("|")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn hit(name: &str, regex: bool, s: &str) -> bool {
-        Query { name: name.into(), name_regex: regex, ..Default::default() }.name_matcher().unwrap().unwrap().is_match(s)
-    }
-
-    #[test]
-    fn wildcards_text_and_regex() {
-        assert!(hit("*.hex", false, "Firmware.HEX"));
-        assert!(!hit("*.hex", false, "firmware.hex.bak"));
-        assert!(hit("*.hex; *.bin", false, "a.bin"));
-        assert!(hit("ware", false, "firmware.hex"));
-        assert!(hit("a.b", false, "xa.bx"));
-        assert!(!hit("a.b", false, "axb"));
-        assert!(hit("fw_??.bin", false, "fw_01.bin"));
-        assert!(hit(r"^fw_\d+\.(hex|bin)$", true, "fw_12.hex"));
-        assert!(!hit(r"^fw_\d+\.(hex|bin)$", true, "fw_x.hex"));
-    }
-
-    #[test]
-    fn extensions() {
-        let q = Query { types: "*.C, .h;hex".into(), ..Default::default() };
-        assert_eq!(q.type_list(), ["c", "h", "hex"]);
-        assert!(!q.is_empty());
-    }
-
     #[test]
     fn errors_are_reported() {
         let q = Query { name: "*.hex".into(), name_regex: true, ..Default::default() };
-        assert!(q.name_matcher().is_err());
+        assert!(q.compile().is_err());
         let q = Query { content: "(".into(), content_regex: true, ..Default::default() };
-        assert!(q.content_matcher().is_err());
+        assert!(q.compile().is_err());
         let q = Query { content: "(".into(), ..Default::default() };
-        assert!(q.content_matcher().is_ok());
+        assert!(q.compile().is_ok());
+        let q = Query { size: "viel".into(), ..Default::default() };
+        assert!(q.compile().is_err());
+    }
+
+    #[test]
+    fn filters_alone_are_a_search() {
+        assert!(Query::default().is_empty());
+        assert!(Query { hide_hidden: true, ..Default::default() }.is_empty());
+        for q in [Query { types: "c".into(), ..Default::default() }, Query { size: "leer".into(), ..Default::default() }, Query { date: "heute".into(), ..Default::default() }, Query { group: "bild".into(), ..Default::default() }] {
+            assert!(!q.is_empty());
+        }
     }
 }
