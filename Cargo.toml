@@ -1,0 +1,47 @@
+[package]
+name = "findcraft"
+version = "0.1.0"
+edition = "2021"
+description = "Very fast file search for Windows: names and contents, with wildcards and regular expressions"
+license = "MIT"
+default-run = "findcraft"
+
+[[bin]]
+name = "findcraft"
+path = "src/main.rs"
+
+[[bin]]
+name = "findc"
+path = "src/bin/findc.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+eframe = "0.31"
+egui_extras = "0.31"
+grep-matcher = "0.1"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+raw-window-handle = "0.6"
+rayon = "1"
+regex = "1"
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Time", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

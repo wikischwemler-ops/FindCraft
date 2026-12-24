@@ -1,0 +1,21 @@
+﻿FindCraft findet Dateien sehr schnell / finds files very fast.
+
+Deutsch
+- Namen: Teil des Namens, Platzhalter (*.hex;*.bin) oder regulärer Ausdruck.
+- Inhalte: Text oder regulärer Ausdruck, mit Vorschau der Fundstellen.
+- Dateitypen nach Häufigkeit, ein Klick filtert.
+- Rechtsklick auf Ordner und Laufwerke startet die Suche dort. Unter
+  Windows 11 steht der Eintrag unter "Weitere Optionen anzeigen".
+- Die Liste der Dateinamen bleibt auf diesem PC (%LOCALAPPDATA%\FindCraft).
+- Beim Start wird auf GitHub nach einer neuen Version gesucht (abschaltbar).
+
+English
+- Names: part of the name, wildcards (*.hex;*.bin) or regular expression.
+- Contents: text or regular expression, with a preview of the matches.
+- File types by frequency, one click filters.
+- Right-click on folders and drives starts the search there. On Windows 11
+  the entry is below "Show more options".
+- The list of file names stays on this PC (%LOCALAPPDATA%\FindCraft).
+- At start GitHub is asked for a new version (can be switched off).
+
+Installation only for your user, without administrator rights.

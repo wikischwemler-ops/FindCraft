@@ -1,0 +1,323 @@
+//! File index: every file and folder below the search roots, kept compactly in memory.
+//! Built by a parallel directory walk; append-only while it grows, so searches can already run
+//! over the part that exists. A copy on disk makes the next program start instant.
+use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const DIR: u8 = 1;
+/// Content is only in the cloud (OneDrive …): reading it would start a download.
+pub const CLOUD: u8 = 2;
+
+/// Folders with generated or third-party files that developers usually do not search.
+const NOISE: [&str; 9] = [".git", "node_modules", "target", "__pycache__", ".venv", ".vs", ".gradle", ".pio", "$recycle.bin"];
+
+#[derive(Clone, Copy, Debug)]
+pub struct Entry {
+    pub dir: u32,
+    off: u32,
+    len: u16,
+    pub flags: u8,
+    pub size: u64,
+    /// Seconds since 1970 (0 = unknown).
+    pub mtime: i64,
+}
+
+impl Entry {
+    pub fn is_dir(&self) -> bool {
+        self.flags & DIR != 0
+    }
+}
+
+#[derive(Default)]
+pub struct Index {
+    pub entries: Vec<Entry>,
+    /// Full path of each folder, and whether it lies below a "noise" folder.
+    pub dirs: Vec<(String, bool)>,
+    names: String,
+}
+
+impl Index {
+    pub fn name(&self, e: &Entry) -> &str {
+        let o = e.off as usize;
+        &self.names[o..o + e.len as usize]
+    }
+    pub fn folder(&self, e: &Entry) -> &str {
+        &self.dirs[e.dir as usize].0
+    }
+    pub fn path(&self, e: &Entry) -> String {
+        join(self.folder(e), self.name(e))
+    }
+    /// Adds a folder with its children. Fails only if the names exceed 4 GB.
+    fn add(&mut self, path: String, noise: bool, children: &[Child]) -> bool {
+        let dir = self.dirs.len() as u32;
+        self.dirs.push((path, noise));
+        for c in children {
+            let (Ok(off), Ok(len)) = (u32::try_from(self.names.len()), u16::try_from(c.name.len())) else { return false };
+            self.names.push_str(&c.name);
+            self.entries.push(Entry { dir, off, len, flags: c.flags, size: c.size, mtime: c.mtime });
+        }
+        true
+    }
+}
+
+/// Extension of a name without the dot; "" if it has none (also for names like ".gitignore").
+pub fn extension(name: &str) -> &str {
+    match name.rfind('.') {
+        Some(i) if i > 0 => &name[i + 1..],
+        _ => "",
+    }
+}
+
+pub fn join(dir: &str, name: &str) -> String {
+    let mut s = String::with_capacity(dir.len() + name.len() + 1);
+    s.push_str(dir);
+    if !dir.ends_with('\\') {
+        s.push('\\');
+    }
+    s.push_str(name);
+    s
+}
+
+struct Child {
+    name: String,
+    flags: u8,
+    size: u64,
+    mtime: i64,
+}
+
+/// An index together with its progress; shared between scanner, search and GUI.
+pub struct Shared {
+    pub roots: Vec<String>,
+    pub index: RwLock<Index>,
+    pub done: AtomicBool,
+    pub cancel: AtomicBool,
+    /// Folders that could not be read (no permission).
+    pub denied: AtomicU64,
+    /// Unix time at which the scan started, so later changes count as unseen.
+    pub taken: AtomicU64,
+}
+
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+impl Shared {
+    fn new(roots: Vec<String>, taken: u64) -> Self {
+        Shared { roots, index: Default::default(), done: false.into(), cancel: false.into(), denied: 0.into(), taken: taken.into() }
+    }
+    pub fn is_done(&self) -> bool {
+        self.done.load(Relaxed)
+    }
+    pub fn age(&self) -> u64 {
+        now().saturating_sub(self.taken.load(Relaxed))
+    }
+    /// True if every one of `roots` lies inside this index.
+    pub fn covers(&self, roots: &[String]) -> bool {
+        roots.iter().all(|r| in_scope(r, &self.roots))
+    }
+}
+
+/// Is `path` one of `scope` or below it? (case-insensitive)
+pub fn in_scope(path: &str, scope: &[String]) -> bool {
+    scope.iter().any(|s| {
+        let s = s.trim_end_matches('\\');
+        path.get(..s.len()).is_some_and(|p| p.eq_ignore_ascii_case(s) || p.to_lowercase() == s.to_lowercase())
+            && matches!(path.as_bytes().get(s.len()), None | Some(b'\\'))
+    })
+}
+
+/// "D:; C:\Users" → checked, absolute folders without nested duplicates.
+pub fn parse_roots(text: &str) -> Result<Vec<String>, String> {
+    let mut v: Vec<String> = Vec::new();
+    for part in text.split(';') {
+        let p = part.trim().trim_matches('"').replace('/', "\\");
+        if p.is_empty() {
+            continue;
+        }
+        let p = if p.len() == 2 && p.ends_with(':') { p + "\\" } else { p };
+        let abs = std::path::absolute(&p).map_err(|e| format!("{p}: {e}"))?;
+        if !abs.is_dir() {
+            return Err(p);
+        }
+        let s = abs.to_string_lossy().into_owned();
+        v.push(if s.len() > 3 { s.trim_end_matches('\\').to_string() } else { s });
+    }
+    v.sort_by_key(|s| s.len());
+    let mut out: Vec<String> = Vec::new();
+    for s in v {
+        if !in_scope(&s, &out) {
+            out.push(s);
+        }
+    }
+    Ok(out)
+}
+
+/// Starts the parallel scan in the background.
+pub fn scan(roots: Vec<String>) -> Arc<Shared> {
+    let shared = Arc::new(Shared::new(roots, now()));
+    let sh = shared.clone();
+    std::thread::spawn(move || {
+        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let run = || rayon::scope(|s| sh.roots.iter().for_each(|r| walk(s, r.clone(), false, &sh)));
+        match rayon::ThreadPoolBuilder::new().num_threads((cores * 2).min(32)).build() {
+            Ok(pool) => pool.install(run),
+            Err(_) => run(),
+        }
+        sh.done.store(true, Relaxed);
+    });
+    shared
+}
+
+fn walk<'s>(s: &rayon::Scope<'s>, path: String, noise: bool, sh: &'s Shared) {
+    if sh.cancel.load(Relaxed) {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(&path) else {
+        sh.denied.fetch_add(1, Relaxed);
+        return;
+    };
+    let mut children = Vec::new();
+    let mut sub = Vec::new();
+    for e in rd.flatten() {
+        // On Windows both come with the directory listing, without another disk access.
+        let (Ok(ft), Ok(m)) = (e.file_type(), e.metadata()) else { continue };
+        let name = e.file_name().to_string_lossy().into_owned();
+        let mut flags = 0;
+        if m.is_dir() || is_dir_link(&m) {
+            flags |= DIR;
+        }
+        if is_cloud_only(&m) {
+            flags |= CLOUD;
+        }
+        // Links and junctions are listed but not followed (no loops, no duplicates).
+        if ft.is_dir() && !ft.is_symlink() {
+            sub.push((join(&path, &name), noise || NOISE.iter().any(|n| name.eq_ignore_ascii_case(n))));
+        }
+        let mtime = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
+        children.push(Child { name, flags, size: if flags & DIR != 0 { 0 } else { m.len() }, mtime });
+    }
+    if !sh.index.write().unwrap().add(path, noise, &children) {
+        sh.cancel.store(true, Relaxed);
+        return;
+    }
+    for (p, n) in sub {
+        s.spawn(move |s| walk(s, p, n, sh));
+    }
+}
+
+#[cfg(windows)]
+fn attrs(m: &std::fs::Metadata) -> u32 {
+    std::os::windows::fs::MetadataExt::file_attributes(m)
+}
+#[cfg(not(windows))]
+fn attrs(_: &std::fs::Metadata) -> u32 {
+    0
+}
+fn is_dir_link(m: &std::fs::Metadata) -> bool {
+    attrs(m) & 0x10 != 0
+}
+fn is_cloud_only(m: &std::fs::Metadata) -> bool {
+    // OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS
+    attrs(m) & (0x1000 | 0x4_0000 | 0x40_0000) != 0
+}
+
+// ---- copy on disk ----
+
+const MAGIC: &[u8; 8] = b"FCIDX\0\0\x01";
+
+pub fn cache_file() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("FindCraft").join("index.bin")
+}
+
+fn put_str(w: &mut impl Write, s: &str) -> io::Result<()> {
+    w.write_all(&(s.len() as u32).to_le_bytes())?;
+    w.write_all(s.as_bytes())
+}
+fn get<const N: usize>(r: &mut impl Read) -> io::Result<[u8; N]> {
+    let mut b = [0; N];
+    r.read_exact(&mut b)?;
+    Ok(b)
+}
+fn bad() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "damaged index")
+}
+fn get_str(r: &mut impl Read) -> io::Result<String> {
+    let n = u32::from_le_bytes(get(r)?) as u64;
+    let mut v = Vec::new();
+    if r.take(n).read_to_end(&mut v)? as u64 != n {
+        return Err(bad());
+    }
+    String::from_utf8(v).map_err(|_| bad())
+}
+
+pub fn save(sh: &Shared, file: &Path) -> io::Result<()> {
+    if let Some(d) = file.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
+    let mut w = BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
+    let ix = sh.index.read().unwrap();
+    w.write_all(MAGIC)?;
+    w.write_all(&sh.taken.load(Relaxed).to_le_bytes())?;
+    w.write_all(&sh.denied.load(Relaxed).to_le_bytes())?;
+    w.write_all(&(sh.roots.len() as u32).to_le_bytes())?;
+    for r in &sh.roots {
+        put_str(&mut w, r)?;
+    }
+    w.write_all(&(ix.dirs.len() as u32).to_le_bytes())?;
+    for (p, n) in &ix.dirs {
+        put_str(&mut w, p)?;
+        w.write_all(&[*n as u8])?;
+    }
+    put_str(&mut w, &ix.names)?;
+    w.write_all(&(ix.entries.len() as u32).to_le_bytes())?;
+    for e in &ix.entries {
+        w.write_all(&e.dir.to_le_bytes())?;
+        w.write_all(&e.len.to_le_bytes())?;
+        w.write_all(&[e.flags])?;
+        w.write_all(&e.size.to_le_bytes())?;
+        w.write_all(&e.mtime.to_le_bytes())?;
+    }
+    drop(ix);
+    w.into_inner().map_err(|e| e.into_error())?;
+    std::fs::rename(&tmp, file)
+}
+
+pub fn load(file: &Path) -> io::Result<Shared> {
+    let mut r = BufReader::with_capacity(1 << 20, std::fs::File::open(file)?);
+    if &get::<8>(&mut r)? != MAGIC {
+        return Err(bad());
+    }
+    let taken = u64::from_le_bytes(get(&mut r)?);
+    let denied = u64::from_le_bytes(get(&mut r)?);
+    let mut roots = Vec::new();
+    for _ in 0..u32::from_le_bytes(get(&mut r)?) {
+        roots.push(get_str(&mut r)?);
+    }
+    let mut ix = Index::default();
+    for _ in 0..u32::from_le_bytes(get(&mut r)?) {
+        let p = get_str(&mut r)?;
+        ix.dirs.push((p, get::<1>(&mut r)?[0] != 0));
+    }
+    ix.names = get_str(&mut r)?;
+    let mut off = 0usize;
+    for _ in 0..u32::from_le_bytes(get(&mut r)?) {
+        let b: [u8; 23] = get(&mut r)?;
+        let dir = u32::from_le_bytes(b[0..4].try_into().unwrap());
+        let len = u16::from_le_bytes(b[4..6].try_into().unwrap());
+        let e = Entry { dir, off: off as u32, len, flags: b[6], size: u64::from_le_bytes(b[7..15].try_into().unwrap()), mtime: i64::from_le_bytes(b[15..23].try_into().unwrap()) };
+        if dir as usize >= ix.dirs.len() || ix.names.get(off..off + len as usize).is_none() {
+            return Err(bad());
+        }
+        off += len as usize;
+        ix.entries.push(e);
+    }
+    let sh = Shared::new(roots, taken);
+    sh.denied.store(denied, Relaxed);
+    *sh.index.write().unwrap() = ix;
+    sh.done.store(true, Relaxed);
+    Ok(sh)
+}

@@ -1,0 +1,4 @@
+//! Search core, shared by the window (findcraft) and the command line (findc).
+pub mod index;
+pub mod query;
+pub mod search;
