@@ -11,13 +11,14 @@ Sehr schnelle Dateisuche für Windows, geschrieben in Rust: nach **Namen** (Text
 ## Funktionen
 
 - **Text in files** (Inhalt): Klartext oder Regex, Start mit Enter. Liest Textdateien (UTF-8, UTF-16, alte Windows-Kodierung) sowie Word, Excel, PowerPoint, OpenDocument, EPUB und PDF. Binärdateien nur auf Wunsch.
-- **Filename or file extension** (Name): mehrere Wörter, Platzhalter (`*.hex;*.bin`), `ODER`, `NICHT`, Klammern oder Regex (`^fw_\d+\.(hex|bin)$`). Treffer erscheinen beim Tippen.
+- **File / extension** (Name): mehrere Wörter, Platzhalter (`*.hex;*.bin`), `ODER`, `NICHT`, Klammern oder Regex (`^fw_\d+\.(hex|bin)$`). Treffer erscheinen beim Tippen.
 - **Filter** wie in der Explorer-Suche: Art, Änderungsdatum, Größe, Endung, mit oder ohne Unterordner, versteckte Dateien, Namen in ZIP-Archiven.
+- **Exclude** (Ausschließen): Dateien, Endungen und Ordner weglassen, z. B. `*.log; map; package-lock.json; build\`. Gilt auch für die Textsuche. Schneller geht es per Rechtsklick auf einen Dateityp oder Treffer.
 - **Schalter wie in VS Code** direkt im Feld: `Aa` Groß-/Kleinschreibung (Alt+C), `ab` ganzes Wort (Alt+W), `.*` regulärer Ausdruck (Alt+R). Ein ungültiger Ausdruck wird sofort rot angezeigt.
 - **Verlauf** der letzten Suchen und gespeicherte Suchen.
-- **Dateitypen nach Häufigkeit** in der Seitenleiste; Strg+Klick wählt mehrere. Alle Spalten sind sortierbar.
+- **Dateitypen nach Häufigkeit** in der Seitenleiste; Strg+Klick wählt mehrere. Standard ist die Sortierung nach den meisten Fundstellen (Matches), bei reiner Namenssuche nach Name. Jede Spalte ist sortierbar, mit Strg+Klick oder dem Pfeil auch nach mehreren zugleich; `#` setzt zurück.
 - **Explorer**: Rechtsklick auf Ordner oder Laufwerk → „Mit FindCraft durchsuchen“ (Windows 11: unter „Weitere Optionen anzeigen“).
-- **Trefferliste** mit Nummern; mehrere Treffer mit Strg, Umschalt oder Strg+A markieren. Strg+C kopiert die Dateien (im Explorer einfügen) und ihre Pfade (in Text einfügen); per Rechtsklick auch als Tabelle für Excel oder nur die Fundstellen.
+- **Trefferliste** mit Nummern; mehrere Treffer mit Strg, Umschalt oder Strg+A markieren. Strg+C kopiert die Dateien (im Explorer einfügen) und ihre Pfade (in Text einfügen); per Rechtsklick auch als Tabelle für Excel, die Dateinamen oder nur die Fundstellen. Das Ordner-Symbol hinter dem Namen zeigt die Datei markiert im Explorer.
 - Öffnen, im Explorer zeigen, Liste speichern. Oberfläche Englisch, im Menü auf Deutsch umstellbar; Tooltips an allen Feldern und Knöpfen.
 - Dateien, die nur in der Cloud liegen, werden nicht heruntergeladen; die Statuszeile nennt sie.
 
@@ -45,6 +46,7 @@ Englisch geht genauso (`size:`, `date:`, `kind:`, `ext:`, `OR`, `NOT` …). F1 z
 findc "*.hex" D:\projekte
 findc -r "^fw_\d+\.(hex|bin)$" D:\
 findc "" D:\projekte -t "c;h" -c TODO
+findc "" D:\projekte -c TODO -E "log;map;build/"
 findc "art:bild größe:>5MB datum:jahr" D:\
 ```
 

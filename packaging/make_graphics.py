@@ -89,7 +89,7 @@ STEPS = {
     "en": ["1  Right-click a folder or drive", "2  Type a name: text, *.hex or regex", "3  Search the text inside files", "4  Filter by file type and open"],
 }
 MENU = {"de": ["Öffnen", "Mit FindCraft durchsuchen", "Eigenschaften"], "en": ["Open", "Search with FindCraft", "Properties"]}
-LABEL = {"de": ("Name", "Text"), "en": ("Filename", "Text")}
+LABEL = {"de": ("Name", "Text"), "en": ("File", "Text")}
 FILES = [("firmware-1.0.hex", "hex"), ("main.c", "c"), ("boot.hex", "hex"), ("uart.c", "c"), ("notes.txt", "txt")]
 
 

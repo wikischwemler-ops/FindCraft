@@ -29,6 +29,8 @@ pub struct Query {
     pub kind: Kind,
     /// Only these file extensions, e.g. "c; h; hex" (empty = all).
     pub types: String,
+    /// Files, extensions and folders to leave out: "*.log; map; build\\".
+    pub exclude: String,
     /// Conditions as in the search language: ">10MB", "woche", "bild".
     pub size: String,
     pub date: String,
@@ -89,6 +91,7 @@ impl Query {
         if !self.group.is_empty() {
             all.push(expr::kind(&self.group).ok_or_else(|| self.group.clone())?);
         }
+        all.extend(expr::exclude(&self.exclude));
         match self.kind {
             Kind::Files => all.push(Expr::IsDir(false)),
             Kind::Folders => all.push(Expr::IsDir(true)),

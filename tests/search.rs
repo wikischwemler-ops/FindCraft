@@ -88,6 +88,17 @@ fn names() {
 }
 
 #[test]
+fn excluded() {
+    let t = sample();
+    let q = |e: &str| Query { content: "todo".into(), exclude: e.into(), ..Default::default() };
+    assert_eq!(run(t.path(), t.path(), q("")), set(&["Notes.TXT", "todo.txt"]));
+    assert_eq!(run(t.path(), t.path(), q("notes.txt")), set(&["todo.txt"]));
+    assert_eq!(run(t.path(), t.path(), q("node_modules\\")), set(&["Notes.TXT"]));
+    assert_eq!(run(t.path(), t.path(), q("txt")), set(&[]));
+    assert!(Query { exclude: "txt".into(), ..Default::default() }.is_empty());
+}
+
+#[test]
 fn types() {
     let t = sample();
     let q = Query { types: "HEX; bin".into(), ..Default::default() };

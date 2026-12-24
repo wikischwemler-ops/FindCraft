@@ -58,6 +58,9 @@ struct App {
     size: String,
     date: String,
     group: String,
+    exclude: String,
+    /// Width of the widest group of buttons right of the search fields.
+    right: f32,
     flat: bool,
     help: bool,
     /// Search given on the command line: also reads contents at once.
@@ -87,7 +90,9 @@ struct App {
     mark: Vec<regex::Regex>,
     typed: Option<Instant>,
     error: Option<String>,
-    sort: Option<(Col, bool)>,
+    /// Chosen columns, the most important first; true = descending. Empty = default order.
+    sort: Vec<(Col, bool)>,
+    sort_time: Duration,
     dirty: bool,
     last_sort: Instant,
 
@@ -138,6 +143,9 @@ impl App {
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let mut set = Settings::load();
         let saved = set.clone();
+        if start.shot.is_some() {
+            set = Settings::default(); // pictures do not depend on own settings
+        }
         set.apply();
         if let Some(f) = &start.folder {
             set.roots = f.trim_matches('"').to_string();
@@ -157,6 +165,8 @@ impl App {
             size: String::new(),
             date: String::new(),
             group: String::new(),
+            exclude: String::new(),
+            right: 0.0,
             flat: false,
             help: false,
             given: go,
@@ -177,7 +187,8 @@ impl App {
             mark: vec![],
             typed: go.then(Instant::now),
             error: None,
-            sort: None,
+            sort: vec![],
+            sort_time: Duration::ZERO,
             dirty: false,
             last_sort: Instant::now(),
             selected: None,
@@ -220,6 +231,7 @@ impl App {
             size: self.size.clone(),
             date: self.date.clone(),
             group: self.group.clone(),
+            exclude: self.exclude.clone(),
             skip_noise: self.set.skip_noise,
             hide_hidden: self.set.hide_hidden,
             flat: self.flat,
@@ -324,7 +336,7 @@ impl App {
         let cursor = self.selected.and_then(|r| of(self, r));
         let marked: HashSet<u32> = self.marked.iter().filter_map(|&r| of(self, r)).collect();
         self.sort_now();
-        if marked.is_empty() || self.sort.is_none() {
+        if marked.is_empty() {
             return;
         }
         let rows: Vec<(usize, u32)> = (0..self.rows()).filter_map(|r| Some((r, of(self, r)?))).filter(|x| marked.contains(&x.1)).collect();
@@ -437,7 +449,7 @@ impl App {
                 }
             }
         }
-        if self.dirty && (!self.searching() || self.last_sort.elapsed() > Duration::from_millis(700)) {
+        if self.dirty && (!self.searching() || self.last_sort.elapsed() > Duration::from_millis(700).max(self.sort_time * 5)) {
             self.resort();
         }
     }
@@ -447,33 +459,58 @@ impl App {
         self.refresh_types();
     }
 
+    /// The order in use: most matches first, or by name if there are no matches.
+    fn order(&self) -> Vec<(Col, bool)> {
+        let counts = self.reads || self.query.in_zip;
+        let v: Vec<_> = self.sort.iter().copied().filter(|s| counts || s.0 != Col::Matches).collect();
+        match v.is_empty() {
+            false => v,
+            true if counts => vec![(Col::Matches, true)],
+            true => vec![(Col::Name, false)],
+        }
+    }
+
     fn sort_hits(&mut self) {
+        fn by<K: Ord + Send + Sync>(hits: &mut [Hit], down: bool, key: impl Fn(&Hit) -> K + Sync) {
+            if down {
+                hits.par_sort_by_cached_key(|h| std::cmp::Reverse(key(h)));
+            } else {
+                hits.par_sort_by_cached_key(key);
+            }
+        }
         self.dirty = false;
-        self.last_sort = Instant::now();
-        let (Some((col, down)), Some(sh)) = (self.sort, self.hits_index.clone()) else { return };
+        let start = Instant::now();
+        let mut order = self.order();
+        let Some(sh) = self.hits_index.clone() else { return };
         let ix = sh.index.read().unwrap();
         let en = |h: &Hit| &ix.entries[h.entry as usize];
-        match col {
-            Col::Name => self.hits.par_sort_by_cached_key(|h| ix.name(en(h)).to_lowercase()),
-            Col::Folder => self.hits.par_sort_by_cached_key(|h| ix.path(en(h)).to_lowercase()),
-            Col::Type => {
-                // Most frequent type first, inside a type by path.
-                let mut n: HashMap<String, u64> = HashMap::new();
-                for h in &self.hits {
-                    *n.entry(type_of(&ix, en(h))).or_default() += 1;
+        if matches!(order.last(), Some((Col::Matches | Col::Type, _))) {
+            order.push((Col::Folder, false)); // many equal values: inside them by path
+        }
+        // Stable sorts, the least important column first.
+        for (col, down) in order.into_iter().rev() {
+            let v = &mut self.hits;
+            match col {
+                Col::Name => by(v, down, |h| ix.name(en(h)).to_lowercase()),
+                Col::Folder => by(v, down, |h| ix.path(en(h)).to_lowercase()),
+                Col::Type => {
+                    // Most frequent type first.
+                    let mut n: HashMap<String, u64> = HashMap::new();
+                    for h in v.iter() {
+                        *n.entry(type_of(&ix, en(h))).or_default() += 1;
+                    }
+                    by(v, down, |h| {
+                        let k = type_of(&ix, en(h));
+                        (std::cmp::Reverse(n[&k]), k)
+                    });
                 }
-                self.hits.par_sort_by_cached_key(|h| {
-                    let k = type_of(&ix, en(h));
-                    (std::cmp::Reverse(n[&k]), k, ix.path(en(h)).to_lowercase())
-                });
+                Col::Matches => by(v, down, |h| h.count),
+                Col::Size => by(v, down, |h| en(h).size),
+                Col::Date => by(v, down, |h| en(h).mtime),
             }
-            Col::Matches => self.hits.par_sort_by_key(|h| h.count),
-            Col::Size => self.hits.par_sort_by_key(|h| en(h).size),
-            Col::Date => self.hits.par_sort_by_key(|h| en(h).mtime),
         }
-        if down {
-            self.hits.reverse();
-        }
+        self.last_sort = Instant::now();
+        self.sort_time = start.elapsed();
     }
 
     fn path(&self, row: usize) -> Option<String> {
@@ -572,13 +609,14 @@ impl App {
     fn top(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("fields").frame(egui::Frame::new().fill(crate::theme::PANEL).inner_margin(12)).show(ctx, |ui| {
             let label = |ui: &mut egui::Ui, s: &str, tip: &str| {
-                ui.allocate_ui_with_layout([170.0, 30.0].into(), Layout::left_to_right(Align::Center), |ui| {
-                    ui.set_min_width(170.0);
+                ui.allocate_ui_with_layout([112.0, 30.0].into(), Layout::left_to_right(Align::Center), |ui| {
+                    ui.set_min_width(112.0);
                     ui.add(egui::Label::new(RichText::new(s).color(Color32::from_gray(200))).selectable(false).sense(egui::Sense::hover())).on_hover_text(tip);
                 });
             };
             let mut now = false;
             let mut soon = false;
+            let mut right = 0.0;
             let bad = [(0, &self.content, self.set.content_regex), (1, &self.name, self.set.name_regex)].map(|(i, p, on)| {
                 let c = &mut self.checked[i];
                 if on && c.0 != *p {
@@ -597,6 +635,7 @@ impl App {
                     toggle(ui, &mut docs, "Office/PDF", t("Text in Word-, Excel-, PowerPoint-, OpenDocument- und PDF-Dateien lesen", "Read the text of Word, Excel, PowerPoint, OpenDocument and PDF files"));
                     self.set.no_docs = !docs;
                     toggle(ui, &mut self.set.binary, t("Binär", "Binary"), t("Auch Binärdateien durchsuchen (langsamer)", "Also search binary files (slower)"));
+                    align(ui, &mut right, self.right);
                     let hint = if self.set.content_regex { r"(regular expression, e.g. TODO|FIXME  or  \buart_\w+\()" } else { t("(Text eingeben, z. B. TODO, dann Enter)", "(enter text, e.g. TODO, then press Enter)") };
                     let o = &mut self.set;
                     let (r, hit) = search_box(ui, "content", &mut self.content, hint, tip, bad[0].as_deref(), [(&mut o.content_case, "Aa", case, Key::C), (&mut o.content_word, "ab", word, Key::W), (&mut o.content_regex, ".*", regex, Key::R)]);
@@ -608,16 +647,30 @@ impl App {
             });
             row(ui, |ui| {
                 let tip = t("Teil des Namens, Platzhalter oder Suchbegriffe. Leer lassen für alle Dateien. F1 erklärt alle Möglichkeiten.", "Part of the name, wildcards or search terms. Leave empty for all files. F1 explains everything.");
-                label(ui, t("Dateiname oder Endung", "Filename or file extension"), tip);
+                label(ui, t("Datei / Endung", "File / extension"), tip);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     soon |= toggle(ui, &mut self.set.full_path, t("Pfad", "Path"), t("Auch im Ordnerpfad suchen, nicht nur im Namen", "Search in the folder path too, not only in the name"));
                     if ui.add(egui::Button::new("?").min_size([30.0, 30.0].into())).on_hover_text(t("Suchbegriffe erklären (F1)", "Explain search terms (F1)")).clicked() {
                         self.help = !self.help;
                     }
+                    align(ui, &mut right, self.right);
                     let hint = if self.set.name_regex { r"(regular expression, e.g. ^fw_\d+\.(hex|bin)$)" } else { t("(eingeben: *.hex  oder  bericht  oder  *.jpg größe:>5MB)", "(enter: *.hex  or  report  or  *.jpg size:>5MB)") };
                     let o = &mut self.set;
                     let (r, hit) = search_box(ui, "name", &mut self.name, hint, tip, bad[1].as_deref(), [(&mut o.name_case, "Aa", case, Key::C), (&mut o.name_word, "ab", word, Key::W), (&mut o.name_regex, ".*", regex, Key::R)]);
                     soon |= r.changed() || hit;
+                    now |= entered(ui, &r);
+                });
+            });
+            row(ui, |ui| {
+                let tip = t(
+                    "Diese Dateien weglassen, mit ; getrennt: Endung (log), Name (package-lock.json), Muster (*.min.js) oder Ordner (build\\). Gilt auch für die Textsuche.",
+                    "Leave these files out, separated by ; – extension (log), name (package-lock.json), pattern (*.min.js) or folder (build\\). Also applies to the text search.",
+                );
+                label(ui, t("Ausschließen", "Exclude"), tip);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    align(ui, &mut right, self.right);
+                    let (r, _) = search_box(ui, "exclude", &mut self.exclude, t("(weglassen: *.log; map; package-lock.json; build\\)", "(leave out: *.log; map; package-lock.json; build\\)"), tip, None, []);
+                    soon |= r.changed();
                     now |= entered(ui, &r);
                 });
             });
@@ -641,6 +694,7 @@ impl App {
                             now = true;
                         }
                     }
+                    align(ui, &mut right, self.right);
                     let (r, _) = search_box(ui, "roots", &mut self.set.roots, t("(Ordner oder Laufwerk, z. B. D:\\projekte)", "(folder or drive, e.g. D:\\projects)"), tip, None, []);
                     now |= entered(ui, &r);
                 });
@@ -678,15 +732,19 @@ impl App {
                 soon |= ui.checkbox(&mut self.set.in_zip, t("Namen in ZIP-Archiven", "Names in ZIP archives")).on_hover_text(t("Auch Dateinamen innerhalb von ZIP-Dateien finden", "Also find filenames inside ZIP files")).changed();
                 soon |= ui.checkbox(&mut self.set.hide_hidden, t("Ohne versteckte", "Skip hidden")).on_hover_text(t("Versteckte Dateien und Systemdateien auslassen", "Leave out hidden and system files")).changed();
                 soon |= ui.checkbox(&mut self.set.skip_noise, t("Ohne .git, target …", "Skip .git, target …")).on_hover_text(".git, node_modules, target, __pycache__, .venv, .vs, .gradle, .pio, $Recycle.Bin").changed();
-                let any = self.flat || self.kind != Kind::All || [&self.size, &self.date, &self.group, &self.types].iter().any(|s| !s.is_empty());
+                let any = self.flat || self.kind != Kind::All || [&self.size, &self.date, &self.group, &self.types, &self.exclude].iter().any(|s| !s.is_empty());
                 if any && ui.button(t("Filter löschen", "Clear filters")).on_hover_text(t("Alle Filter zurücksetzen", "Reset all filters")).clicked() {
                     self.flat = false;
                     self.kind = Kind::All;
-                    [&mut self.size, &mut self.date, &mut self.group, &mut self.types].into_iter().for_each(|s| s.clear());
+                    [&mut self.size, &mut self.date, &mut self.group, &mut self.types, &mut self.exclude].into_iter().for_each(|s| s.clear());
                     soon = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.history(ui, &mut now));
             });
+            if (right - self.right).abs() > 0.5 {
+                self.right = right;
+                ctx.request_repaint();
+            }
             if let Some(e) = bad.iter().flatten().next() {
                 ui.label(RichText::new(format!("{} {e}", t("Ungültiger regulärer Ausdruck:", "Invalid regular expression:"))).color(RED));
             } else if let Some(e) = &self.error {
@@ -761,6 +819,9 @@ impl App {
     fn current(&self) -> Saved {
         let q = Query { scope: vec![], ..self.query.clone() };
         let mut parts: Vec<String> = [&q.name, &q.group, &q.date, &q.size, &q.types].iter().filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string()).collect();
+        if !q.exclude.trim().is_empty() {
+            parts.push(format!("− {}", q.exclude.trim()));
+        }
         if !q.content.is_empty() {
             parts.push(format!("\"{}\"", q.content));
         }
@@ -782,7 +843,7 @@ impl App {
         let q = s.query;
         self.set.roots = s.roots;
         (self.name, self.content, self.types, self.size, self.date, self.group) = (q.name, q.content, q.types, q.size, q.date, q.group);
-        (self.kind, self.flat) = (q.kind, q.flat);
+        (self.kind, self.flat, self.exclude) = (q.kind, q.flat, q.exclude);
         let o = &mut self.set;
         (o.name_regex, o.name_case, o.full_path, o.content_regex, o.content_case, o.binary) = (q.name_regex, q.name_case, q.full_path, q.content_regex, q.content_case, q.binary);
         (o.name_word, o.content_word) = (q.name_word, q.content_word);
@@ -807,7 +868,7 @@ impl App {
                 let mut gone = None;
                 for (i, s) in self.set.stored.iter().enumerate() {
                     ui.horizontal(|ui| {
-                        if ui.small_button("✕").on_hover_text(t("Entfernen", "Remove")).clicked() {
+                        if ui.small_button("×").on_hover_text(t("Entfernen", "Remove")).clicked() {
                             gone = Some(i);
                         }
                         if line(ui, s) {
@@ -991,8 +1052,9 @@ impl App {
             return;
         }
         let mut click = None;
+        let mut out = None;
         egui::SidePanel::left("types").resizable(true).default_width(170.0).width_range(120.0..=320.0).frame(egui::Frame::new().fill(crate::theme::PANEL).inner_margin(10)).show(ctx, |ui| {
-            ui.label(RichText::new(t("Dateitypen", "File types")).color(MUTED)).on_hover_text(t("Klick filtert, Strg+Klick wählt mehrere", "Click filters, Ctrl+click picks several"));
+            ui.label(RichText::new(t("Dateitypen", "File types")).color(MUTED)).on_hover_text(t("Klick filtert, Strg+Klick wählt mehrere, Rechtsklick schließt aus", "Click filters, Ctrl+click picks several, right-click excludes"));
             let total = self.hits.len() as u64;
             let mut line = |ui: &mut egui::Ui, on: bool, name: &str, n: u64, key: Option<&str>| {
                 let (rect, r) = ui.allocate_exact_size([ui.available_width(), 24.0].into(), egui::Sense::click());
@@ -1012,6 +1074,14 @@ impl App {
                 if r.clicked() {
                     click = Some(key.map(str::to_string));
                 }
+                if let Some(k) = key.filter(|k| !matches!(*k, "" | "/")) {
+                    r.context_menu(|ui| {
+                        if ui.button(format!("{} {name}", t("Ausschließen:", "Exclude"))).clicked() {
+                            out = Some(k.to_string());
+                            ui.close_menu();
+                        }
+                    });
+                }
             };
             line(ui, self.picked.is_empty(), t("Alle Typen", "All types"), total, None);
             egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, 24.0, self.facets.len(), |ui, range| {
@@ -1025,7 +1095,9 @@ impl App {
                 }
             });
         });
-        if let Some(c) = click {
+        if let Some(k) = out {
+            self.leave_out(ctx, &k);
+        } else if let Some(c) = click {
             let several = ctx.input(|i| i.modifiers.command);
             match c {
                 None => self.picked.clear(),
@@ -1040,6 +1112,27 @@ impl App {
             self.pick(None);
             self.refresh_types();
         }
+    }
+
+    /// Adds a file type to the excluded ones and removes its hits.
+    fn leave_out(&mut self, ctx: &egui::Context, ext: &str) {
+        let add = format!("*.{ext}");
+        let old = self.exclude.trim().trim_end_matches(';').trim_end().to_string();
+        self.exclude = if old.is_empty() { add.clone() } else { format!("{old}; {add}") };
+        let ready = self.reads && !self.searching() && self.quiet.is_none();
+        let (true, Some(sh), Some(x)) = (ready, self.hits_index.clone(), expr::exclude(&add)) else {
+            self.start_search(ctx);
+            return;
+        };
+        // The files are read already: dropping hits is enough.
+        self.query.exclude = self.exclude.clone();
+        let ix = sh.index.read().unwrap();
+        let mut buf = String::new();
+        self.hits.retain(|h| x.matches(&ix.item(&ix.entries[h.entry as usize]), &mut buf));
+        drop(ix);
+        self.picked.retain(|p| p != ext);
+        self.pick(None);
+        self.refresh_types();
     }
 
     fn table(&mut self, ui: &mut egui::Ui) {
@@ -1067,10 +1160,10 @@ impl App {
             .auto_shrink(false)
             .column(Column::exact(if self.rows() > 99_999 { 78.0 } else { 52.0 }))
             .column(Column::initial(w * 0.30).range(80.0..=(w - 600.0).max(120.0)).clip(true).resizable(true))
-            .column(Column::exact(64.0).clip(true))
+            .column(Column::exact(74.0).clip(true))
             .column(Column::remainder().at_least(60.0).clip(true));
         if with_content {
-            tb = tb.column(Column::exact(80.0));
+            tb = tb.column(Column::exact(96.0));
         }
         tb = tb.column(Column::exact(85.0)).column(Column::exact(130.0));
         if std::mem::take(&mut self.scroll) {
@@ -1083,22 +1176,73 @@ impl App {
             cols.push((Col::Matches, t("Stellen", "Matches")));
         }
         cols.extend([(Col::Size, t("Größe", "Size")), (Col::Date, t("Geändert", "Modified"))]);
-        let mut sort = self.sort;
+        let order = self.order();
+        let mut sort = self.sort.clone();
         let mut act: Option<(usize, u8)> = None;
         let mut select = None;
         tb.header(26.0, |mut h| {
             h.col(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new("#").color(MUTED)));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let tip = t("Klick setzt die Sortierung zurück", "Click to reset the sorting");
+                    let color = if sort.is_empty() { MUTED } else { ACCENT };
+                    if ui.add(egui::Button::new(RichText::new(if sort.is_empty() { "#" } else { "# ×" }).color(color)).frame(false)).on_hover_text(tip).clicked() {
+                        sort.clear();
+                    }
+                });
             });
             for (c, s) in cols {
                 h.col(|ui| {
-                    let arrow = match sort {
-                        Some((x, d)) if x == c => if d { " ⏷" } else { " ⏶" },
-                        _ => "",
-                    };
-                    if ui.add(egui::Button::new(RichText::new(format!("{s}{arrow}")).color(MUTED)).frame(false)).on_hover_text(t("Klick sortiert, nochmal dreht die Reihenfolge um", "Click to sort, click again to reverse")).clicked() {
-                        sort = Some((c, matches!(sort, Some((x, false)) if x == c)));
+                    ui.spacing_mut().item_spacing.x = 3.0;
+                    let at = order.iter().position(|x| x.0 == c);
+                    // Numbers and dates start with the largest, names with A.
+                    let first = matches!(c, Col::Matches | Col::Size | Col::Date);
+                    let next = at.map_or(first, |i| !order[i].1);
+                    let tip = t("Klick sortiert, nochmal dreht um. Strg+Klick sortiert zusätzlich nach dieser Spalte.", "Click to sort, again to reverse. Ctrl+click also sorts by this column.");
+                    let color = if at.is_some() { ACCENT } else { MUTED };
+                    if ui.add(egui::Button::new(RichText::new(s).color(color)).frame(false)).on_hover_text(tip).clicked() {
+                        let m = ui.input(|i| i.modifiers);
+                        sort = if m.command || m.shift { also(&order, c, next) } else { vec![(c, next)] };
                     }
+                    let arrow = match at {
+                        Some(i) => format!("{}{}", if order[i].1 { "⏷" } else { "⏶" }, if order.len() > 1 { (i + 1).to_string() } else { String::new() }),
+                        None => "⏷".into(),
+                    };
+                    let faint = if at.is_some() { ACCENT } else { MUTED.gamma_multiply(0.55) };
+                    ui.scope(|ui| {
+                        ui.visuals_mut().button_frame = false;
+                        ui.menu_button(RichText::new(arrow).color(faint), |ui| {
+                            let (up, down) = match c {
+                                Col::Matches => (t("Wenigste zuerst", "Fewest first"), t("Meiste zuerst", "Most first")),
+                                Col::Size => (t("Kleinste zuerst", "Smallest first"), t("Größte zuerst", "Largest first")),
+                                Col::Date => (t("Älteste zuerst", "Oldest first"), t("Neueste zuerst", "Newest first")),
+                                Col::Type => (t("Häufigste zuerst", "Most frequent first"), t("Seltenste zuerst", "Least frequent first")),
+                                _ => (t("Alphabetisch A–Z", "Alphabetical A–Z"), t("Alphabetisch Z–A", "Alphabetical Z–A")),
+                            };
+                            let mut new = None;
+                            for (d, s) in [(first, if first { down } else { up }), (!first, if first { up } else { down })] {
+                                if ui.button(s).clicked() {
+                                    new = Some(vec![(c, d)]);
+                                }
+                            }
+                            ui.separator();
+                            ui.label(RichText::new(t("Zusätzlich sortieren", "Also sort by this")).color(MUTED));
+                            for (d, s) in [(first, if first { down } else { up }), (!first, if first { up } else { down })] {
+                                if ui.button(format!("+ {s}")).clicked() {
+                                    new = Some(also(&order, c, d));
+                                }
+                            }
+                            ui.separator();
+                            if ui.button(t("Sortierung zurücksetzen", "Reset sorting")).clicked() {
+                                new = Some(vec![]);
+                            }
+                            if let Some(n) = new {
+                                sort = n;
+                                ui.close_menu();
+                            }
+                        })
+                        .response
+                        .on_hover_text(t("Sortierung wählen", "Choose the sorting"));
+                    });
                 });
             }
         })
@@ -1116,7 +1260,17 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(icon).color(if e.is_dir() { MARK } else { MUTED })).selectable(false));
                     let name = ix.name(e);
                     let spans: Vec<_> = spans(&self.mark, name);
-                    ui.add(egui::Label::new(marked(name, &spans, FontId::proportional(14.0), Color32::from_gray(230))).truncate().selectable(false));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.add_space(4.0);
+                        let b = egui::Button::new(RichText::new("🗁").size(16.0).color(MARK)).frame(false);
+                        if ui.add(b).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t("Im Explorer zeigen, Datei ist markiert", "Show in Explorer with the file selected")).clicked() {
+                            act = Some((r, 1));
+                            select = Some((r, false));
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.add(egui::Label::new(marked(name, &spans, FontId::proportional(14.0), Color32::from_gray(230))).truncate().selectable(false));
+                        });
+                    });
                 });
                 row.col(|ui| {
                     if !e.is_dir() {
@@ -1147,20 +1301,24 @@ impl App {
                     act = Some((r, 0));
                 }
                 resp.context_menu(|ui| {
+                    let ext = index::extension(ix.name(e)).to_lowercase();
+                    let leave = format!("{} .{ext}", t("Ausschließen:", "Exclude"));
                     for (i, s) in [
-                        t("Öffnen", "Open"),
-                        t("Im Explorer zeigen", "Show in Explorer"),
-                        t("Kopieren (Strg+C)", "Copy (Ctrl+C)"),
-                        t("Nur Pfade kopieren", "Copy paths only"),
-                        t("Als Tabelle kopieren (Excel)", "Copy as table (Excel)"),
-                        t("Fundstellen kopieren", "Copy matching lines"),
-                        t("Alles auswählen (Strg+A)", "Select all (Ctrl+A)"),
-                    ].into_iter().enumerate() {
-                        if i == 5 && hit.lines.is_empty() {
+                        (0, t("Öffnen", "Open")),
+                        (1, t("Im Explorer zeigen", "Show in Explorer")),
+                        (2, t("Kopieren (Strg+C)", "Copy (Ctrl+C)")),
+                        (7, t("Dateiname kopieren", "Copy filename")),
+                        (3, t("Nur Pfade kopieren", "Copy paths only")),
+                        (4, t("Als Tabelle kopieren (Excel)", "Copy as table (Excel)")),
+                        (5, t("Fundstellen kopieren", "Copy matching lines")),
+                        (6, t("Alles auswählen (Strg+A)", "Select all (Ctrl+A)")),
+                        (8, leave.as_str()),
+                    ] {
+                        if (i == 5 && hit.lines.is_empty()) || (i == 8 && (e.is_dir() || ext.is_empty())) {
                             continue;
                         }
                         if ui.button(s).clicked() {
-                            act = Some((r, i as u8));
+                            act = Some((r, i));
                             ui.close_menu();
                         }
                     }
@@ -1205,6 +1363,7 @@ impl App {
                 }
             }
             1 => shell::reveal(&p),
+            8 => self.leave_out(ctx, &index::extension(&p).to_lowercase()),
             6 => {
                 self.marked = (0..self.rows()).collect();
                 self.anchor = 0;
@@ -1218,7 +1377,7 @@ impl App {
         ctx.request_repaint();
     }
 
-    /// 2 = files and paths, 3 = paths, 4 = table for Excel, 5 = matching lines
+    /// 2 = files and paths, 3 = paths, 4 = table for Excel, 5 = matching lines, 7 = names
     fn copy(&self, what: u8) -> bool {
         let Some(sh) = &self.hits_index else { return true };
         let mut rows: Vec<usize> = self.marked.iter().copied().collect();
@@ -1245,6 +1404,7 @@ impl App {
                 shell::copy(&[], &lines.join("\r\n"))
             }
             3 => shell::copy(&[], &paths.join("\r\n")),
+            7 => shell::copy(&[], &hits.iter().map(|h| ix.name(h.2)).collect::<Vec<_>>().join("\r\n")),
             _ => shell::copy(&paths, &paths.join("\r\n")),
         }
     }
@@ -1262,7 +1422,7 @@ impl App {
         let mut act = None;
         let h = ctx.screen_rect().height();
         egui::TopBottomPanel::bottom("preview").resizable(true).default_height(h * 0.28).height_range(90.0..=(h * 0.5).max(91.0)).frame(egui::Frame::new().fill(CARD).stroke(egui::Stroke::new(1.0_f32, BORDER)).inner_margin(10)).show(ctx, |ui| {
-            ui.horizontal(|ui| {
+            self::row(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     for (i, s, tip) in [
                         (2, t("Kopieren", "Copy"), t("Kopiert die markierten Dateien: im Explorer einfügen oder als Pfad in einen Text (Strg+C)", "Copies the selected files: paste them in Explorer, or as paths into a text (Ctrl+C)")),
@@ -1281,6 +1441,9 @@ impl App {
                 ui.label(RichText::new(t("Keine Textvorschau.", "No text preview.")).color(MUTED));
             }
             let font = FontId::monospace(13.0);
+            // egui lets a short handle stick out of its bar; it must not cover the buttons above.
+            ui.spacing_mut().scroll.handle_min_length = 20.0;
+            ui.add_space(4.0);
             egui::ScrollArea::both().id_salt(&path).auto_shrink(false).show_rows(ui, 17.0, lines.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 for l in &lines[range] {
@@ -1370,7 +1533,6 @@ impl App {
         ctx.request_repaint_after(Duration::from_millis(50));
         let ready = self.typed.is_none() && self.loading.is_none() && !self.searching() && self.index.as_ref().is_some_and(|i| i.is_done()) && self.next.is_none();
         if ready && self.shot_at.is_none() {
-            self.sort = Some((Col::Type, false));
             self.sort_now();
             self.pick((!self.hits.is_empty()).then_some(0));
             self.shot_at = Some(Instant::now());
@@ -1432,6 +1594,23 @@ impl eframe::App for App {
 /// Key of the file type: extension in lower case, "" = none, "/" = folder.
 fn type_of(ix: &index::Index, e: &index::Entry) -> String {
     if e.is_dir() { "/".into() } else { index::extension(ix.name(e)).to_lowercase() }
+}
+
+/// Adds a column to the order, or changes its direction where it stands.
+fn also(order: &[(Col, bool)], c: Col, down: bool) -> Vec<(Col, bool)> {
+    let mut v = order.to_vec();
+    match v.iter_mut().find(|x| x.0 == c) {
+        Some(x) => x.1 = down,
+        None => v.push((c, down)),
+    }
+    v
+}
+
+/// Leaves space after the buttons on the right, so that all search fields end at the same place.
+fn align(ui: &mut egui::Ui, widest: &mut f32, last: f32) {
+    let used = ui.max_rect().right() - ui.cursor().right();
+    *widest = widest.max(used);
+    ui.add_space((last - used).max(0.0));
 }
 
 fn row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {

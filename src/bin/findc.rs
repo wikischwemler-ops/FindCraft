@@ -25,6 +25,9 @@ struct Args {
     /// Only these file extensions, e.g. "c;h;hex"
     #[arg(short = 't', long = "type", default_value = "")]
     types: String,
+    /// Leave out files, extensions or folders, e.g. "*.log;map;build/"
+    #[arg(short = 'E', long, default_value = "")]
+    exclude: String,
     /// Match upper/lower case exactly
     #[arg(short = 's', long)]
     case: bool,
@@ -73,7 +76,7 @@ fn main() {
     let roots = index::parse_roots(&roots).unwrap_or_else(|e| fail(format!("folder not found: {e}")));
     // Damaged PDF files are counted, not reported one by one.
     std::panic::set_hook(Box::new(|_| {}));
-    let q = Query { name: a.name, name_regex: a.regex, name_case: a.case, name_word: a.word, content_word: a.word, full_path: a.path, content: a.content, content_regex: a.content_regex, content_case: a.case, binary: a.binary, skip_noise: a.skip_dev, types: a.types, date: a.date, size: a.size, flat: a.flat, hide_hidden: a.no_hidden, in_zip: a.zip, no_docs: a.no_docs, scope: roots.clone(), ..Default::default() };
+    let q = Query { name: a.name, name_regex: a.regex, name_case: a.case, name_word: a.word, content_word: a.word, full_path: a.path, content: a.content, content_regex: a.content_regex, content_case: a.case, binary: a.binary, skip_noise: a.skip_dev, types: a.types, exclude: a.exclude, date: a.date, size: a.size, flat: a.flat, hide_hidden: a.no_hidden, in_zip: a.zip, no_docs: a.no_docs, scope: roots.clone(), ..Default::default() };
     let t = Instant::now();
     let sh = index::scan_with(roots, a.flat);
     let s = search::start(sh.clone(), &q, || {}).unwrap_or_else(|e| fail(e));
