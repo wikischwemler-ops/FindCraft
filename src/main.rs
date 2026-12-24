@@ -3,6 +3,7 @@ mod fit;
 mod gui;
 mod settings;
 mod shell;
+mod sort;
 mod theme;
 mod update;
 

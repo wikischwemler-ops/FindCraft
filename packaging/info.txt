@@ -5,6 +5,7 @@ Deutsch
 - Inhalte: Text oder regulärer Ausdruck, mit Vorschau der Fundstellen.
 - Filter für Art, Datum, Größe und Endung; Word, Excel, PDF und ZIP.
 - Störende Dateien und Endungen ausschließen.
+- Die Suche läuft im Hintergrund, das Fenster bleibt immer bedienbar.
 - Dateitypen nach Häufigkeit, ein Klick filtert.
 - Treffer markieren und mit Strg+C als Dateien oder Pfade kopieren.
 - Rechtsklick auf Ordner und Laufwerke startet die Suche dort. Unter
@@ -17,6 +18,7 @@ English
 - Contents: text or regular expression, with a preview of the matches.
 - Filters for kind, date, size and extension; Word, Excel, PDF and ZIP.
 - Exclude files and extensions that get in the way.
+- The search runs in the background, the window can always be used.
 - File types by frequency, one click filters.
 - Select hits and copy them with Ctrl+C as files or paths.
 - Right-click on folders and drives starts the search there. On Windows 11

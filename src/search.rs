@@ -2,6 +2,7 @@
 use crate::docs;
 use crate::expr::Expr;
 use crate::index::{extension, in_scope, Entry, Index, Item, Shared, CLOUD, DIR, HIDDEN, IN_HIDDEN, IN_NOISE};
+use crate::pool;
 use crate::query::Query;
 use grep_matcher::{LineTerminator, Matcher};
 use grep_regex::RegexMatcher;
@@ -99,19 +100,31 @@ impl Run<'_> {
         // Everything inside the index's own roots? Then the folder check is not needed.
         let scoped = !self.shared.roots.iter().all(|r| in_scope(r, &self.q.scope));
         let mut pos = 0;
+        let pool = pool::search();
+        let mut files: Vec<(u32, String)> = vec![];
+        let mut own = (self.expr.clone(), String::new());
         while !self.cancel.load(Relaxed) {
             // Read "done" first: entries added before it are then certainly seen below.
             let done = self.shared.is_done();
             let ix = self.shared.index.read().unwrap();
-            let end = ix.entries.len().min(pos + 200_000);
+            // While the index grows, short read locks: the scan waits for them, and the window for the scan.
+            let total = ix.entries.len();
+            let end = ix.entries.len().min(pos + if done { 200_000 } else { 5_000 });
             let last = done && end == ix.entries.len();
-            let found: Vec<u32> = ix.entries[pos..end]
-                .par_iter()
-                .enumerate()
-                .with_min_len(4096)
-                .map_init(|| (self.expr.clone(), String::new()), |(x, buf), (i, e)| self.accept(&ix, e, x, scoped, buf).then_some((pos + i) as u32))
-                .flatten()
-                .collect();
+            let found: Vec<u32> = if done {
+                pool.install(|| {
+                    ix.entries[pos..end]
+                        .par_iter()
+                        .enumerate()
+                        .with_min_len(4096)
+                        .map_init(|| (self.expr.clone(), String::new()), |(x, buf), (i, e)| self.accept(&ix, e, x, scoped, buf).then_some((pos + i) as u32))
+                        .flatten()
+                        .collect()
+                })
+            } else {
+                // Never wait for other threads while the scan waits for this lock.
+                (pos..end).filter(|&i| self.accept(&ix, &ix.entries[i], &mut own.0, scoped, &mut own.1)).map(|i| i as u32).collect()
+            };
             let zips: Vec<(u32, String)> = if self.q.in_zip && self.content.is_none() {
                 let is_zip = |e: &Entry| !e.is_dir() && e.flags & CLOUD == 0 && extension(ix.name(e)).eq_ignore_ascii_case("zip") && self.in_place(&ix, e, scoped);
                 (pos..end).filter(|&i| is_zip(&ix.entries[i])).map(|i| (i as u32, ix.path(&ix.entries[i]))).collect()
@@ -120,12 +133,16 @@ impl Run<'_> {
             };
             pos = end;
             if self.content.is_some() {
-                let files: Vec<(u32, String)> = found.iter().map(|&i| (i, ix.path(&ix.entries[i as usize]))).collect();
+                files.extend(found.iter().map(|&i| (i, ix.path(&ix.entries[i as usize]))));
                 drop(ix);
-                self.contents(&files);
+                // Read many files in one go: every go ends with waiting for its slowest file.
+                if end == total || files.len() >= 20_000 {
+                    pool.install(|| self.contents(&files));
+                    files.clear();
+                }
             } else {
                 drop(ix);
-                let inside = self.archives(&zips);
+                let inside = pool.install(|| self.archives(&zips));
                 if !found.is_empty() || !inside.is_empty() {
                     // An archive that matches itself and by its contents is one hit.
                     let found = found.into_iter().filter(|e| !inside.iter().any(|h| h.entry == *e));
@@ -136,7 +153,7 @@ impl Run<'_> {
             if last {
                 break;
             }
-            if !done {
+            if !done && end == total {
                 std::thread::sleep(Duration::from_millis(10));
             }
         }

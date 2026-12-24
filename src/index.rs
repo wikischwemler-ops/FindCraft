@@ -4,8 +4,8 @@
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const DIR: u8 = 1;
 /// Content is only in the cloud (OneDrive …): reading it would start a download.
@@ -116,12 +116,18 @@ struct Child {
     ctime: i64,
 }
 
+/// A folder with `IN_…` and its children.
+type Found = (String, u8, Vec<Child>);
+
 /// An index together with its progress; shared between scanner, search and GUI.
 pub struct Shared {
     pub roots: Vec<String>,
     /// Only the roots themselves were read, not their subfolders.
     pub shallow: bool,
     pub index: RwLock<Index>,
+    /// Folders read but not yet in the index. They go in together a few times per second:
+    /// thousands of single writes would keep the window waiting for its turn to read.
+    found: Mutex<(Vec<Found>, Option<Instant>)>,
     pub done: AtomicBool,
     pub cancel: AtomicBool,
     /// Folders that could not be read (no permission).
@@ -136,7 +142,20 @@ pub fn now() -> u64 {
 
 impl Shared {
     fn new(roots: Vec<String>, shallow: bool, taken: u64) -> Self {
-        Shared { roots, shallow, index: Default::default(), done: false.into(), cancel: false.into(), denied: 0.into(), taken: taken.into() }
+        Shared { roots, shallow, index: Default::default(), found: Default::default(), done: false.into(), cancel: false.into(), denied: 0.into(), taken: taken.into() }
+    }
+    /// Moves the folders found so far into the index.
+    fn flush(&self, found: Vec<Found>) {
+        crate::pool::calm(false); // the window may wait for this lock
+        let mut ix = self.index.write().unwrap();
+        for (path, inherit, children) in found {
+            if !ix.add(path, inherit, &children) {
+                self.cancel.store(true, Relaxed);
+                break;
+            }
+        }
+        drop(ix);
+        crate::pool::calm(true);
     }
     pub fn is_done(&self) -> bool {
         self.done.load(Relaxed)
@@ -194,12 +213,9 @@ pub fn scan_with(roots: Vec<String>, shallow: bool) -> Arc<Shared> {
     let shared = Arc::new(Shared::new(roots, shallow, now()));
     let sh = shared.clone();
     std::thread::spawn(move || {
-        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let run = || rayon::scope(|s| sh.roots.iter().for_each(|r| walk(s, r.clone(), 0, &sh)));
-        match rayon::ThreadPoolBuilder::new().num_threads((cores * 2).min(32)).build() {
-            Ok(pool) => pool.install(run),
-            Err(_) => run(),
-        }
+        crate::pool::scan().scope(|s| sh.roots.iter().for_each(|r| walk(s, r.clone(), 0, &sh)));
+        let rest = std::mem::take(&mut sh.found.lock().unwrap().0);
+        sh.flush(rest);
         sh.done.store(true, Relaxed);
     });
     shared
@@ -238,9 +254,18 @@ fn walk<'s>(s: &rayon::Scope<'s>, path: String, inherit: u8, sh: &'s Shared) {
         let (mtime, ctime) = (unix(m.modified()), unix(m.created()));
         children.push(Child { name, flags, size: if flags & DIR != 0 { 0 } else { m.len() }, mtime, ctime });
     }
-    if !sh.index.write().unwrap().add(path, inherit, &children) {
-        sh.cancel.store(true, Relaxed);
-        return;
+    let ready = {
+        let mut f = sh.found.lock().unwrap();
+        f.0.push((path, inherit, children));
+        // The first ones at once, so the first hits show up without delay.
+        let due = f.1.is_none_or(|t| t.elapsed() > Duration::from_millis(25));
+        due.then(|| {
+            f.1 = Some(Instant::now());
+            std::mem::take(&mut f.0)
+        })
+    };
+    if let Some(found) = ready {
+        sh.flush(found);
     }
     if sh.shallow {
         return;

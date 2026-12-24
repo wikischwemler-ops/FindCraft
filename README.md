@@ -15,6 +15,7 @@ Sehr schnelle Dateisuche für Windows, geschrieben in Rust: nach **Namen** (Text
 - **Filter** wie in der Explorer-Suche: Art, Änderungsdatum, Größe, Endung, mit oder ohne Unterordner, versteckte Dateien, Namen in ZIP-Archiven.
 - **Exclude** (Ausschließen): Dateien, Endungen und Ordner weglassen, z. B. `*.log; map; package-lock.json; build\`. Gilt auch für die Textsuche. Schneller geht es per Rechtsklick auf einen Dateityp oder Treffer.
 - **Schalter wie in VS Code** direkt im Feld: `Aa` Groß-/Kleinschreibung (Alt+C), `ab` ganzes Wort (Alt+W), `.*` regulärer Ausdruck (Alt+R). Ein ungültiger Ausdruck wird sofort rot angezeigt.
+- **Startseite** mit Beispielen zum Anklicken; ohne Treffer nennt FindCraft mögliche Gründe, z. B. aktive Filter.
 - **Verlauf** der letzten Suchen und gespeicherte Suchen.
 - **Dateitypen nach Häufigkeit** in der Seitenleiste; Strg+Klick wählt mehrere. Standard ist die Sortierung nach den meisten Fundstellen (Matches), bei reiner Namenssuche nach Name. Jede Spalte ist sortierbar, mit Strg+Klick oder dem Pfeil auch nach mehreren zugleich; `#` setzt zurück.
 - **Explorer**: Rechtsklick auf Ordner oder Laufwerk → „Mit FindCraft durchsuchen“ (Windows 11: unter „Weitere Optionen anzeigen“).
@@ -22,7 +23,7 @@ Sehr schnelle Dateisuche für Windows, geschrieben in Rust: nach **Namen** (Text
 - Öffnen, im Explorer zeigen, Liste speichern. Oberfläche Englisch, im Menü auf Deutsch umstellbar; Tooltips an allen Feldern und Knöpfen.
 - Dateien, die nur in der Cloud liegen, werden nicht heruntergeladen; die Statuszeile nennt sie.
 
-Tasten: Enter sucht oder öffnet, Pfeiltasten, Bild auf/ab, Pos1 und Ende wählen, F1 erklärt die Suchbegriffe, F5 liest neu ein, Esc stoppt.
+Tasten: Enter sucht oder öffnet, Pfeiltasten, Bild auf/ab, Pos1 und Ende wählen, F1 erklärt Suchbegriffe, reguläre Ausdrücke und Tasten, F5 liest neu ein, Esc stoppt.
 
 ## Suchbegriffe
 
@@ -52,7 +53,9 @@ findc "art:bild größe:>5MB datum:jahr" D:\
 
 ## So ist es schnell
 
-Ein paralleler Durchlauf liest alle Namen in einen Index im Speicher; er bleibt unter `%LOCALAPPDATA%\FindCraft` auf dem PC erhalten und wird im Hintergrund aufgefrischt. Inhalte liest die Suchtechnik von ripgrep (`grep-searcher`) auf allen Kernen.
+Ein paralleler Durchlauf liest alle Namen in einen Index im Speicher; er bleibt unter `%LOCALAPPDATA%\FindCraft` auf dem PC erhalten und wird im Hintergrund aufgefrischt. Inhalte liest die Suchtechnik von ripgrep (`grep-searcher`) mit mehreren Threads.
+
+Einlesen, Suchen und Sortieren laufen neben der Oberfläche, mit niedriger Priorität und auf höchstens der Hälfte der Prozessorkerne. So bleiben Fenster und andere Programme während einer großen Suche bedienbar.
 
 Gemessen auf einem Laptop mit 8 Threads, während andere Programme liefen:
 
