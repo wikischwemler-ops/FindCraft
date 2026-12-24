@@ -1,0 +1,103 @@
+//! The window always opens completely inside the display (13 to 27 inch, any scaling) and is
+//! brought back inside when it lands on another display.
+use windows_sys::Win32::Foundation::{HWND, RECT};
+use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsZoomed, SetWindowPos, SystemParametersInfoW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOZORDER};
+
+/// Size for which the content is designed.
+pub const DESIGN: [f32; 2] = [1120.0, 720.0];
+
+/// Window size (without frame) for a work area: large, but with a visible margin on all sides.
+pub fn size_for(work: [f32; 2]) -> [f32; 2] {
+    // 40 units for the title bar
+    [(work[0] * 0.8).clamp(320.0, 1500.0), ((work[1] - 40.0) * 0.86).clamp(240.0, 1000.0)]
+}
+
+/// Scale of the content for a window size.
+pub fn zoom_for(window: [f32; 2]) -> f32 {
+    (window[0] / DESIGN[0]).min(window[1] / DESIGN[1]).clamp(0.7, 1.35)
+}
+
+/// Start position and size in logical units on the primary display.
+pub fn start() -> ([f32; 2], [f32; 2]) {
+    unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let mut r: RECT = std::mem::zeroed();
+        if SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut r as *mut RECT).cast(), 0) == 0 {
+            return ([40.0, 40.0], [900.0, 560.0]);
+        }
+        let k = GetDpiForSystem().max(96) as f32 / 96.0;
+        let work = [(r.right - r.left) as f32 / k, (r.bottom - r.top) as f32 / k];
+        let s = size_for(work);
+        ([r.left as f32 / k + (work[0] - s[0]) / 2.0, r.top as f32 / k + (work[1] - 40.0 - s[1]) / 2.0], s)
+    }
+}
+
+/// Moves and shrinks `win` so that it lies inside `work`.
+pub fn inside(win: [i32; 4], work: [i32; 4]) -> [i32; 4] {
+    let w = (win[2] - win[0]).min(work[2] - work[0]);
+    let h = (win[3] - win[1]).min(work[3] - work[1]);
+    let x = win[0].clamp(work[0], work[2] - w);
+    let y = win[1].clamp(work[1], work[3] - h);
+    [x, y, x + w, y + h]
+}
+
+/// Remembers the display; when it (or its size) changes, the window is fitted again.
+#[derive(Default)]
+pub struct Guard {
+    last: Option<(isize, [i32; 4])>,
+}
+
+impl Guard {
+    pub fn check(&mut self, hwnd: isize) {
+        let h = hwnd as HWND;
+        unsafe {
+            if IsIconic(h) != 0 || IsZoomed(h) != 0 {
+                return;
+            }
+            let mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+            let mut mi: MONITORINFO = std::mem::zeroed();
+            mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            let mut r: RECT = std::mem::zeroed();
+            if GetMonitorInfoW(mon, &mut mi) == 0 || GetWindowRect(h, &mut r) == 0 {
+                return;
+            }
+            let work = [mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom];
+            let now = (mon as isize, work);
+            if self.last == Some(now) {
+                return;
+            }
+            let win = [r.left, r.top, r.right, r.bottom];
+            let to = inside(win, work);
+            if to != win {
+                SetWindowPos(h, std::ptr::null_mut(), to[0], to[1], to[2] - to[0], to[3] - to[1], SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            self.last = Some(now);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fits_typical_displays() {
+        // Work areas in logical units: 13" (150/200 %), 16", 19", 24", 27", 27" 4K at 150 %
+        for w in [[1280.0, 672.0], [960.0, 552.0], [1536.0, 912.0], [1280.0, 976.0], [1920.0, 1032.0], [2560.0, 1392.0], [2560.0, 1392.0]] {
+            let s = size_for(w);
+            assert!(s[0] <= w[0] * 0.95 && s[1] + 40.0 <= w[1] * 0.95, "{w:?} -> {s:?}");
+            let z = zoom_for(s);
+            assert!(s[0] / z >= 900.0 && s[1] / z >= 600.0, "content too small: {w:?} zoom {z}");
+        }
+    }
+
+    #[test]
+    fn comes_back_inside() {
+        let work = [0, 0, 1920, 1032];
+        assert_eq!(inside([1500, 900, 2700, 1700], work), [720, 232, 1920, 1032]);
+        assert_eq!(inside([-50, -50, 3000, 2000], work), work);
+        assert_eq!(inside([100, 100, 900, 700], work), [100, 100, 900, 700]);
+    }
+}
