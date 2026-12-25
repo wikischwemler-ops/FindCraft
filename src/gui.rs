@@ -28,6 +28,7 @@ pub struct Start {
     pub name: Option<String>,
     pub content: Option<String>,
     pub shot: Option<std::path::PathBuf>,
+    pub help: bool,
 }
 
 enum Upd {
@@ -211,7 +212,7 @@ impl App {
             right: 0.0,
             name_width: 0.0,
             flat: false,
-            help: false,
+            help: start.help,
             given: go,
             reads: false,
             facets: vec![],
@@ -1800,7 +1801,7 @@ impl App {
     fn take_shot(&mut self, ctx: &egui::Context) {
         let Some(file) = self.shot.clone() else { return };
         ctx.request_repaint_after(Duration::from_millis(50));
-        let ready = self.typed.is_none() && self.loading.is_none() && !self.searching() && !self.dirty && self.sorting.is_none() && self.quiet.is_none() && self.index.as_ref().is_some_and(|i| i.is_done()) && self.next.is_none();
+        let ready = self.typed.is_none() && self.loading.is_none() && !self.searching() && !self.dirty && self.sorting.is_none() && self.quiet.is_none() && self.index.as_ref().map_or(!self.given, |i| i.is_done()) && self.next.is_none();
         if ready && self.shot_at.is_none() {
             self.pick((!self.hits.is_empty()).then_some(0));
             self.shot_at = Some(Instant::now());
@@ -1823,6 +1824,10 @@ impl App {
 impl eframe::App for App {
     /// One notch of the mouse wheel moves about four rows.
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+        if self.shot.is_some() {
+            // No tooltip of the real mouse in documentation pictures.
+            raw.events.retain(|e| !matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_) | egui::Event::PointerButton { .. }));
+        }
         for e in &mut raw.events {
             if let egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta, .. } = e {
                 delta.y *= 2.5;
@@ -2101,7 +2106,7 @@ mod folder_tests {
         std::env::set_var("APPDATA", &base);
         std::env::set_var("LOCALAPPDATA", &base);
         let ctx = egui::Context::default();
-        let mut app = App::new(&ctx, Start { folder: Some(base.join("files").display().to_string()), name: None, content: Some("TODO".into()), shot: Some(base.join("x.png")) });
+        let mut app = App::new(&ctx, Start { folder: Some(base.join("files").display().to_string()), name: None, content: Some("TODO".into()), shot: Some(base.join("x.png")), help: false });
         let mut time = 0.0;
         let mut frame = |app: &mut App, events: Vec<egui::Event>| {
             time += 0.05;
@@ -2192,7 +2197,7 @@ mod speed_tests {
         let mut worst = Duration::ZERO;
         // What a user does while the search runs: nothing, type, sort, filter by type, stop and start again.
         for (what, content, name) in [("watch", "test", ""), ("type", "test", ""), ("sort", "test", ""), ("types", "test", ""), ("restart", "test", ""), ("names", "", "e"), ("names+sort", "", "e")] {
-            let mut app = App::new(&ctx, Start { folder: Some(drive.clone()), name: Some(name.into()), content: Some(content.into()), shot: Some(base.join("x.png")) });
+            let mut app = App::new(&ctx, Start { folder: Some(drive.clone()), name: Some(name.into()), content: Some(content.into()), shot: Some(base.join("x.png")), help: false });
             app.set.skip_noise = true;
             app.shot = None; // no picture, only the timing
             app.start_search(&ctx);

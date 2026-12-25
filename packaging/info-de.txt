@@ -1,0 +1,15 @@
+﻿FindCraft findet Dateien sehr schnell.
+
+- Namen: Teil des Namens, Platzhalter (*.hex;*.bin) oder regulärer Ausdruck.
+- Inhalte: Text oder regulärer Ausdruck, mit Vorschau der Fundstellen.
+- Filter für Art, Datum, Größe und Endung; Word, Excel, PDF und ZIP.
+- Störende Dateien und Endungen ausschließen.
+- Die Suche läuft im Hintergrund, das Fenster bleibt immer bedienbar.
+- Dateitypen nach Häufigkeit, ein Klick filtert.
+- Treffer markieren und mit Strg+C als Dateien oder Pfade kopieren.
+- Rechtsklick auf Ordner und Laufwerke startet die Suche dort. Unter
+  Windows 11 steht der Eintrag unter "Weitere Optionen anzeigen".
+- Die Liste der Dateinamen bleibt auf diesem PC (%LOCALAPPDATA%\FindCraft).
+- Beim Start wird auf GitHub nach einer neuen Version gesucht (abschaltbar).
+
+Installation nur für Ihren Benutzer, ohne Administratorrechte.

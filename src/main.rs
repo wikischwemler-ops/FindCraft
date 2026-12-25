@@ -23,13 +23,16 @@ struct Args {
     /// Save a picture of the window after the search and quit (for the documentation)
     #[arg(long)]
     shot: Option<std::path::PathBuf>,
+    /// Open the help first, for --shot
+    #[arg(long)]
+    shot_help: bool,
 }
 
 fn main() {
     // Bad arguments must not keep the window from opening.
     // A damaged PDF file is only counted as unreadable.
     std::panic::set_hook(Box::new(|_| {}));
-    let start = Args::try_parse().map(|a| Start { folder: a.folder, name: a.name, content: a.content, shot: a.shot }).unwrap_or_default();
+    let start = Args::try_parse().map(|a| Start { folder: a.folder, name: a.name, content: a.content, shot: a.shot, help: a.shot_help }).unwrap_or_default();
     if let Err(e) = gui::run(start) {
         rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("FindCraft").set_description(e.to_string()).show();
     }

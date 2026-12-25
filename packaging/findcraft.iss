@@ -3,7 +3,7 @@
 ; Build: tools\build_installer.bat
 
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "0.2.1"
 #endif
 #define AppName "FindCraft"
 #define AppExe "findcraft.exe"
@@ -46,11 +46,10 @@ WizardSmallImageFile=wizard-small-100.bmp,wizard-small-200.bmp
 WizardImageStretch=no
 CloseApplications=yes
 LicenseFile=..\LICENSE
-InfoBeforeFile=info.txt
 
 [Languages]
-Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "info-en.txt"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"; InfoBeforeFile: "info-de.txt"
 
 [Messages]
 en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nFindCraft finds files on folders and whole drives very fast: by name with wildcards or regular expressions, and by the text inside the files.%n%nIt is recommended that you close other applications before continuing.
