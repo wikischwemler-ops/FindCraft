@@ -1,0 +1,15 @@
+﻿FindCraft finds files very fast.
+
+- Names: part of the name, wildcards (*.hex;*.bin) or regular expression.
+- Contents: text or regular expression, with a preview of the matches.
+- Filters for kind, date, size and extension; Word, Excel, PDF and ZIP.
+- Exclude files and extensions that get in the way.
+- The search runs in the background, the window can always be used.
+- File types by frequency, one click filters.
+- Select hits and copy them with Ctrl+C as files or paths.
+- Right-click on folders and drives starts the search there. On Windows 11
+  the entry is below "Show more options".
+- The list of file names stays on this PC (%LOCALAPPDATA%\FindCraft).
+- At start GitHub is asked for a new version (can be switched off).
+
+Installation only for your user, without administrator rights.

@@ -1,5 +1,5 @@
-//! "Check for updates" and "Install now": only on request (button or `--check-update`), never
-//! automatically. Asks GitHub for the newest release and compares its version with this build.
+//! Update check at the start (can be switched off in the menu) and on request; installing only
+//! after a click. Asks GitHub for the newest release and compares its version with this build.
 //! Nothing but the requests themselves is sent (no images, paths or settings).
 //!
 //! Installing downloads the release's setup, checks its SHA-256 against the digest GitHub lists
@@ -10,10 +10,9 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Public repository that holds only the published builds (the source repository is private).
 /// Release page that the user opens to download a new version.
-pub const RELEASES_PAGE: &str = "https://github.com/wikischwemler-ops/FindCraft-releases/releases/latest";
-const API: &str = "https://api.github.com/repos/wikischwemler-ops/FindCraft-releases/releases/latest";
+pub const RELEASES_PAGE: &str = "https://github.com/wikischwemler-ops/FindCraft/releases/latest";
+const API: &str = "https://api.github.com/repos/wikischwemler-ops/FindCraft/releases/latest";
 
 /// Answer of an update check.
 #[derive(Debug, Clone, PartialEq)]
@@ -167,7 +166,7 @@ mod tests {
         assert!(setup_asset(&serde_json::json!({"assets": []})).is_none());
     }
 
-    /// Downloads the real setup of the latest release and checks its SHA-256 (network, ~180 MB):
+    /// Downloads the real setup of the latest release and checks its SHA-256 (network, ~6 MB):
     /// `cargo test real_download -- --ignored`
     #[test]
     #[ignore]
