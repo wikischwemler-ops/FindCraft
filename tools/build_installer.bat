@@ -7,7 +7,10 @@ if exist "%LLVM%" set "PATH=%LLVM%;%PATH%"
 set "TC="
 rustup toolchain list | findstr /c:"gnullvm" >nul && set "TC=+stable-x86_64-pc-windows-gnullvm"
 python packaging\make_graphics.py || goto :fail
+rem Keep the user name out of the published programs (panic messages contain source paths).
+set "RUSTFLAGS=--remap-path-prefix=%USERPROFILE%=user --remap-path-prefix=%CD%=findcraft"
 cargo %TC% build --release || goto :fail
+python tools\check_private.py target\release\findcraft.exe target\release\findc.exe || goto :fail
 set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 "%ISCC%" packaging\findcraft.iss || goto :fail
