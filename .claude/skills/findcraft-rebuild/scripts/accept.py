@@ -68,14 +68,16 @@ def main():
     env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
     cargo = ["cargo"] + ([f"+{a.toolchain}"] if a.toolchain else [])
     print("building and testing, several minutes the first time …", flush=True)
-    t = run(*cargo, "test", "--release", "--locked", cwd=p, env=env)
+    t = run(*cargo, "test", "--release", "--locked", "--no-fail-fast", cwd=p, env=env)
     (out / "tests.txt").write_text(t.stdout, "utf-8")
     good = set(re.findall(r"^test (?:\w+::)*(\w+) \.\.\. ok", t.stdout, re.M))
     missing = [x for x in TESTS if x not in good]
     report(f"tests ({len(TESTS) - len(missing)} of {len(TESTS)})", t.returncode == 0 and not missing, " ".join(missing) or ("" if t.returncode == 0 else f"see {out / 'tests.txt'}"))
+    if "copies_files_and_text" in missing and "LogonUI.exe" in run("tasklist").stdout:
+        print("       The screen is locked, and Windows then refuses the clipboard. Unlock it and run this again.")
     report("no compiler warnings", not re.search(r"^warning", t.stdout, re.M))
     exes = [p / f"target/release/{b}.exe" for b in bins]
-    if t.returncode or not all(e.exists() for e in exes):
+    if not good or not all(e.exists() for e in exes):
         report("programs built", False)
         return
 
