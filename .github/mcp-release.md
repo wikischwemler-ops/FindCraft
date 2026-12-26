@@ -1,4 +1,4 @@
-First MCP server for FindCraft: AI assistants find files by name, size, date and content and read their text. Read-only. Download `findcraft-mcp.exe`, put it into a folder and add it once.
+MCP server for FindCraft: AI assistants find files by name, size, date and content and read their text. Read-only. Download `findcraft-mcp.exe`, put it into a folder and add it once.
 
 The server works with every AI program that supports MCP over stdio. Most take this entry in their MCP configuration:
 
@@ -17,3 +17,5 @@ The server works with every AI program that supports MCP over stdio. Most take t
 Other programs: add an MCP server of type "stdio" with the same command.
 
 Details: README, section "AI assistants (MCP)".
+
+New in 1.0.1: `list_drives` answers within 3 seconds, also when network drives are offline. It names those drives in `drives_without_answer`.
