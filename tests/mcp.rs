@@ -38,7 +38,7 @@ impl Client {
 fn protocol() {
     let mut c = Client::new();
     let r = c.ask("initialize", json!({"protocolVersion": "2025-06-18"}));
-    assert_eq!((&r["result"]["protocolVersion"], &r["result"]["serverInfo"]["version"]), (&json!("2025-06-18"), &json!("1.0.0")));
+    assert_eq!((&r["result"]["protocolVersion"], &r["result"]["serverInfo"]["version"]), (&json!("2025-06-18"), &json!("1.0.1")));
     assert_eq!(c.ask("initialize", json!({"protocolVersion": "1999"}))["result"]["protocolVersion"], "2025-11-25");
     // a notification gets no answer, so the next line belongs to ping
     writeln!(c.1, r#"{{"jsonrpc":"2.0","method":"notifications/initialized"}}"#).unwrap();

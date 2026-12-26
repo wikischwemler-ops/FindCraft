@@ -12,9 +12,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Of this server; it is released apart from the program.
-const VERSION: &str = "1.0.0";
+const VERSION: &str = "1.0.1";
 /// An index not older than this (seconds) is used again.
 const FRESH: u64 = 60;
+/// How long list_drives waits for a drive.
+const DRIVE_WAIT: Duration = Duration::from_secs(3);
 const MAX_FILE: u64 = 64 << 20;
 const MAX_CHARS: usize = 100_000;
 
@@ -88,15 +90,43 @@ fn tools() -> Vec<rpc::Tool> {
         rpc::Tool {
             name: "list_drives",
             title: "List drives",
-            description: "Drives of this PC and the user's folder, as a start for search_files.",
+            description: "Drives of this PC and the user's folder, as a start for search_files. drives_without_answer: usually network drives that are offline.",
             input: json!({"type": "object", "properties": {}}),
             read_only: true,
-            run: |_| Ok(json!({
-                "drives": ('A'..='Z').map(|c| format!("{c}:\\")).filter(|d| std::fs::read_dir(d).is_ok()).collect::<Vec<_>>(),
-                "user_folder": std::env::var("USERPROFILE").ok(),
-            })),
+            run: |_| {
+                let (drives, silent) = answering(('A'..='Z').map(|c| format!("{c}:\\")).collect(), |d| std::fs::read_dir(d).is_ok(), DRIVE_WAIT);
+                Ok(json!({
+                    "drives": drives,
+                    "drives_without_answer": silent,
+                    "user_folder": std::env::var("USERPROFILE").ok(),
+                }))
+            },
         },
     ]
+}
+
+/// Asks all drives at the same time: a network drive that is offline can block for a minute.
+/// Returns the drives that are there and those that gave no answer in time.
+fn answering(mut drives: Vec<String>, there: fn(&str) -> bool, wait: Duration) -> (Vec<String>, Vec<String>) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    for d in drives.clone() {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let ok = there(&d);
+            let _ = tx.send((d, ok));
+        });
+    }
+    drop(tx);
+    let end = Instant::now() + wait;
+    let mut found = Vec::new();
+    while let Ok((d, ok)) = rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
+        drives.retain(|x| *x != d);
+        if ok {
+            found.push(d);
+        }
+    }
+    found.sort();
+    (found, drives)
 }
 
 fn text<'a>(a: &'a Value, k: &str) -> &'a str {
@@ -303,6 +333,20 @@ mod tests {
         assert_eq!(decode(b"Gr\xfc\xdfe \x80 \x96").unwrap(), "Grüße € –");
         assert_eq!(decode(b"\xff\xfeG\0\xfc\0").unwrap(), "Gü");
         assert_eq!(decode(b"MZ\0\x01"), None);
+    }
+
+    #[test]
+    fn slow_drives() {
+        let there = |d: &str| {
+            if d == "K" {
+                std::thread::sleep(Duration::from_secs(20));
+            }
+            d != "X"
+        };
+        let start = Instant::now();
+        let r = answering(["K", "D", "X", "C"].map(String::from).to_vec(), there, Duration::from_secs(1));
+        assert_eq!(r, (vec!["C".into(), "D".into()], vec!["K".into()]));
+        assert!(start.elapsed() < Duration::from_secs(10));
     }
 
     #[test]
