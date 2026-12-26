@@ -103,7 +103,7 @@ Labels are 104 wide, all fields end at the same place. Tooltips everywhere. Text
 
 ### Pictures for the README
 
-`accept.py` takes all four and puts them into `target/acceptance/`. By hand: `python scripts/demo_files.py D:\demo` (delete it afterwards), with an empty `APPDATA` and `LOCALAPPDATA`:
+Never use the pictures of `accept.py`: their demo files are in the temporary folder, so they show the user name. Take them by hand: `python scripts/demo_files.py D:\demo` (delete it afterwards), with an empty `APPDATA` and `LOCALAPPDATA`:
 
 ```
 findcraft.exe D:\demo --content TODO --shot docs\images\contents.png
