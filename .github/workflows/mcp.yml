@@ -1,0 +1,32 @@
+name: MCP server
+on:
+  pull_request:
+    paths: ["src/**", "tests/mcp.rs", "tools/mcp_check.py", "Cargo.*", ".github/workflows/mcp.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static # runs without the Visual C++ runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked --bin findcraft-mcp
+      - run: pip install "mcp>=1.10,<2"
+      - name: Try it with the official client
+        shell: bash
+        run: |
+          python tools/mcp_check.py target/release/findcraft-mcp.exe \
+            list_drives \
+            'search_files={"folders":["."],"content":"parse_roots","types":"rs"}' \
+            'search_files={"folders":["C:/Windows"],"name":"size:>10MB","sort":"largest","max_results":3}' \
+            'read_file={"path":"README.md","max_lines":3}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: findcraft-mcp
+          path: |
+            target/release/findcraft-mcp.exe
+            LICENSE
