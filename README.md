@@ -110,6 +110,10 @@ The first read of many files is much slower than later ones: they come from the 
 
 `cargo build --release`; the installer: `tools\build_installer.bat` (needs Rust, Python with Pillow, and Inno Setup 6).
 
+## Rebuild with AI
+
+`.claude/skills/findcraft-rebuild` is a skill for Claude Code: it rebuilds FindCraft 1:1, also under another name, and checks the result. It contains the specification and the list of all fixed bugs. Ask for example: "Rebuild FindCraft as MySearch".
+
 ## Branch names
 
 Two levels, lower case: `feat/…`, `fix/…`, `docs/…`, `chore/…`, `refactor/…`, `test/…`, `ci/…`. Run `tools\setup_git_hooks.bat` once per clone; the pre-push hook then checks the names.
