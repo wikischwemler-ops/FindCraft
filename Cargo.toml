@@ -1,6 +1,6 @@
 [package]
 name = "findcraft"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 description = "Very fast file search for Windows: names and contents, with wildcards and regular expressions"
 license = "MIT"

@@ -1,4 +1,4 @@
-# Specification of FindCraft (program 0.2.1, MCP server 1.0.0)
+# Specification of FindCraft (0.2.2)
 
 Program `findcraft.exe`, command line `findc.exe`, MCP server `findcraft-mcp.exe`. Under another name replace them accordingly.
 In doubt the original files decide. Sizes are logical units (egui points), KB = 1024.
@@ -127,7 +127,7 @@ Context menu in `HKCU\Software\Classes\{Directory,Drive,Directory\Background}\sh
 
 ## 10. MCP server
 
-Own program, own version, not part of the setup. JSON-RPC over stdio, one message per line; protocol versions 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, unknown ones get the newest. Everything read-only.
+Own program, version of the program, not in the setup but beside it in every release. JSON-RPC over stdio, one message per line; protocol versions 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, unknown ones get the newest. Everything read-only.
 
 - `search_files`: `folders` (required), `name`, `name_is_regex`, `content`, `content_is_regex`, `case_sensitive`, `whole_words`, `types`, `exclude`, `only`, `skip_dev_folders` (default true), `include_hidden` (true), `subfolders` (true), `in_zip`, `binary`, `sort` (`path newest oldest largest smallest matches`), `max_results` 1–1000 (100), `max_lines` 0–50 (5), `timeout_seconds` 1–600 (50), `refresh`.
   Answer: `total`, `shown`, `complete`, `seconds`, `entries_searched`, `hits`, if needed `note` and counters for unread files. The last index is used again for 60 s.

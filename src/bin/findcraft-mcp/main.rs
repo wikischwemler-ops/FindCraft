@@ -11,8 +11,8 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Of this server; it is released apart from the program.
-const VERSION: &str = "1.0.1";
+/// The server belongs to every release of the program and has its version.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// An index not older than this (seconds) is used again.
 const FRESH: u64 = 60;
 /// How long list_drives waits for a drive.
