@@ -67,19 +67,25 @@ findc "kind:picture size:>5MB date:year" D:\
 
 ## AI assistants (MCP)
 
-`findcraft-mcp.exe` gives AI assistants such as Claude the search of FindCraft through the [Model Context Protocol](https://modelcontextprotocol.io). It is a single file, does not need the installed program and only reads.
+`findcraft-mcp.exe` gives AI assistants the search of FindCraft through the [Model Context Protocol](https://modelcontextprotocol.io). It is a single file, does not need the installed program and only reads.
 
-Download it from the [releases](https://github.com/wikischwemler-ops/FindCraft/releases) ("MCP server"), put it into a folder of your choice and add it once:
+Download it from the [releases](https://github.com/wikischwemler-ops/FindCraft/releases) ("FindCraft MCP"), put it into a folder of your choice and add it once.
 
-```
-claude mcp add --scope user findcraft -- "C:\Tools\findcraft-mcp.exe"
-```
-
-For Claude Desktop: Settings, Developer, Edit Config:
+The server works with every AI program that supports MCP over stdio. Most take this entry in their MCP configuration:
 
 ```json
-{ "mcpServers": { "findcraft": { "command": "C:\\Tools\\findcraft-mcp.exe" } } }
+{"mcpServers": {"findcraft": {"command": "C:\\Tools\\findcraft-mcp.exe"}}}
 ```
+
+| Program | Where to add it |
+|---|---|
+| Claude Desktop | Settings, Developer, Edit Config |
+| Gemini CLI | `%USERPROFILE%\.gemini\settings.json` |
+| GitHub Copilot | `%USERPROFILE%\.copilot\mcp-config.json`, the entry also needs `"type": "stdio", "tools": ["*"]` |
+| ChatGPT, Codex | `codex mcp add findcraft -- "C:\Tools\findcraft-mcp.exe"` |
+| Claude Code | `claude mcp add --scope user findcraft -- "C:\Tools\findcraft-mcp.exe"` |
+
+Other programs: add an MCP server of type "stdio" with the same command.
 
 | Tool | What it does |
 |---|---|
