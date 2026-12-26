@@ -69,7 +69,7 @@ findc "kind:picture size:>5MB date:year" D:\
 
 `findcraft-mcp.exe` gives AI assistants the search of FindCraft through the [Model Context Protocol](https://modelcontextprotocol.io). It is a single file, does not need the installed program and only reads.
 
-Download it from the [releases](https://github.com/wikischwemler-ops/FindCraft/releases) ("FindCraft MCP"), put it into a folder of your choice and add it once.
+Download it from the [releases](https://github.com/wikischwemler-ops/FindCraft/releases/latest), put it into a folder of your choice and add it once.
 
 The server works with every AI program that supports MCP over stdio. Most take this entry in their MCP configuration:
 

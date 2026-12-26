@@ -47,7 +47,7 @@ Before any change to the code read `references/fixed-bugs.md`. It says which obv
    Every line must say `ok`. If one fails, fix the cause, not the test. The first build takes several minutes, so run it in the background. Keep the screen unlocked: on a locked one Windows refuses the clipboard and `copies_files_and_text` fails.
 5. **Look at the pictures** in `target/acceptance/` and compare them with `docs/images/`. Only dates, drive buttons and the demo folder may differ. Then go through the list below in the real window.
 6. **Installer:** `tools\build_installer.bat` builds without user folders and stops if one is left in a program. Never publish a setup that was built differently.
-7. **Publish** only on request: branch `prefix/name`, pull request, release `v<version>` with the setup as asset. The updater reads version, file name and SHA-256 from that release. Releases of the MCP server must never be marked "latest".
+7. **Publish** only on request: branch `prefix/name`, pull request, release `v<version>` with the setup and `findcraft-mcp.exe` as assets. The updater reads version, file name and SHA-256 from that release.
 
 The MIT license requires that the copyright notice in `LICENSE` stays; another one may be added.
 
