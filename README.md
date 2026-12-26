@@ -65,6 +65,30 @@ findc "kind:picture size:>5MB date:year" D:\
 
 `findc --help` lists all options.
 
+## AI assistants (MCP)
+
+`findcraft-mcp.exe` gives AI assistants such as Claude the search of FindCraft through the [Model Context Protocol](https://modelcontextprotocol.io). It is a single file, does not need the installed program and only reads.
+
+Download it from the [releases](https://github.com/wikischwemler-ops/FindCraft/releases) ("MCP server"), put it into a folder of your choice and add it once:
+
+```
+claude mcp add --scope user findcraft -- "C:\Tools\findcraft-mcp.exe"
+```
+
+For Claude Desktop: Settings, Developer, Edit Config:
+
+```json
+{ "mcpServers": { "findcraft": { "command": "C:\\Tools\\findcraft-mcp.exe" } } }
+```
+
+| Tool | What it does |
+|---|---|
+| `search_files` | Files and folders by name, size, date and content, with all search terms from above |
+| `read_file` | Text of a file, also Word, Excel, PowerPoint, OpenDocument, EPUB and PDF; the list of files of a ZIP archive |
+| `list_drives` | Drives and the user's folder |
+
+The assistant can read every file that you can read, and what it reads goes to the provider of the AI. Build it yourself: `cargo build --release --bin findcraft-mcp`.
+
 ## Why it is fast
 
 A parallel scan reads all names into an index in memory. The index is kept on your PC under `%LOCALAPPDATA%\FindCraft` and refreshed in the background. Contents are read with the search engine of ripgrep (`grep-searcher`) on several threads.
