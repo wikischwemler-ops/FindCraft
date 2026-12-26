@@ -30,3 +30,27 @@ jobs:
           path: |
             target/release/findcraft-mcp.exe
             LICENSE
+
+  # Only by hand (Run workflow). Never "latest": the program looks there for its own updates.
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: findcraft-mcp
+          path: artifact
+      - run: |
+          version=$(sed -n 's/^const VERSION: &str = "\(.*\)";/\1/p' src/bin/findcraft-mcp/main.rs)
+          test -n "$version"
+          mkdir release && find artifact -type f -exec mv {} release/ \;
+          (cd release && sha256sum findcraft-mcp.exe > SHA256SUMS.txt)
+          gh release create "mcp-v$version" release/* --target "$GITHUB_SHA" --latest=false \
+            --title "MCP server $version" --notes-file .github/mcp-release.md
