@@ -25,6 +25,10 @@ pub struct Settings {
     /// English is the default.
     pub german: bool,
     pub check_updates: bool,
+    /// "light" (default), "dark" or "system" (like Windows).
+    pub mode: String,
+    /// Id of the colour theme.
+    pub colors: String,
     pub name_regex: bool,
     pub name_case: bool,
     pub name_word: bool,
@@ -53,6 +57,8 @@ impl Default for Settings {
             roots: std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".into()),
             german: false,
             check_updates: true,
+            mode: crate::palette::DEFAULT_MODE.id().into(),
+            colors: crate::palette::DEFAULT_ID.into(),
             name_regex: false,
             name_case: false,
             name_word: false,

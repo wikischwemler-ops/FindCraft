@@ -29,7 +29,7 @@ SEARCHES = [
     (["", "-e", "-c", r"uart_\w+\(", "-t", "c;h"], "main.c uart.c uart.h"),
     (["*.md content:pictures"], "manual.md"),
 ]
-PICTURES = [("contents", ["--content", "TODO"]), ("names", ["--name", "*.hex;*.c;*.h date:year"]), ("start", []), ("help", ["--shot-help"])]
+PICTURES = [("contents", ["--content", "TODO"]), ("names", ["--name", "*.hex;*.c;*.h date:year"]), ("start", []), ("help", ["--shot-help"]), ("dark", ["--content", "TODO", "--shot-mode", "dark"])]
 failed = []
 
 
