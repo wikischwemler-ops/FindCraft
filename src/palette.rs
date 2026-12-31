@@ -1,6 +1,6 @@
 //! The six colour themes of all tools, each light and dark. Ids and colours are the same
 //! in every tool (as in LabPower); change them everywhere or not at all. Arctic and the
-//! looks of known editors are extras to choose and never the default.
+//! looks after it are extras to choose and never the default.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 pub const DEFAULT_MODE: Mode = Mode::Light;
 pub const DEFAULT_ID: &str = "petrol";
 pub const ARCTIC_ID: &str = "arctic";
+pub const FLOW_ID: &str = "flow";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -45,7 +46,7 @@ pub struct Palette {
 }
 
 #[rustfmt::skip]
-pub const ALL: [Palette; 10] = [
+pub const ALL: [Palette; 17] = [
     Palette {
         id: "graphit",
         name: "Graphite",
@@ -82,7 +83,7 @@ pub const ALL: [Palette; 10] = [
         dark: [0x0B1214, 0x0F171A, 0x131D21, 0x1B282D, 0x0B1214, 0x26363C, 0xEEF1F4, 0xA3B1B7, 0x1FD6C6, 0x04201D, 0x2EE59D, 0xF56565, 0x4D9DFF, 0xFFC53D],
         light: [0xF0F4F4, 0xE2EAEA, 0xFFFFFF, 0xE8EAEA, 0xFFFFFF, 0xC1D2D3, 0x111A1A, 0x365456, 0x007A71, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x8A5F00],
     },
-    // Only in FindCraft and ScreenCraft so far; it also changes shapes, see theme.rs.
+    // It also changes shapes, see theme.rs.
     Palette {
         id: "arctic",
         name: "Arctic",
@@ -110,6 +111,50 @@ pub const ALL: [Palette; 10] = [
         dark: [0x191A1C, 0x26282C, 0x212326, 0x33353B, 0x191A1C, 0x40434A, 0xD1D3D9, 0xA6A9AF, 0x71A1FE, 0x0A1530, 0x5FC27E, 0xF47C7C, 0x71A1FE, 0xE0B050],
         light: [0xF7F8F9, 0xE9EAEE, 0xFFFFFF, 0xE8E8EB, 0xFFFFFF, 0xD1D3D9, 0x000000, 0x5A5D64, 0x2F5EB9, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x2F5EB9, 0x8A5F00],
     },
+    // Cool grounds, and marks that glide; see motion.rs.
+    Palette {
+        id: "flow",
+        name: "Flow",
+        dark: [0x1B1D22, 0x202329, 0x282B32, 0x343840, 0x1B1D22, 0x434852, 0xF5F7FA, 0xB7BDC9, 0x4CC2FF, 0x00131F, 0x5FE07A, 0xF77F7F, 0x6CB4FF, 0xFFC53D],
+        light: [0xF3F5F9, 0xE9EDF4, 0xFFFFFF, 0xE6EAF2, 0xFFFFFF, 0xCBD2DE, 0x1A1C20, 0x50586A, 0x0067C0, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x8A5F00],
+    },
+    // The colours of GitCraft.
+    Palette {
+        id: "mint",
+        name: "Mint",
+        dark: [0x0D1417, 0x101A1D, 0x141D21, 0x1F2B30, 0x0D1417, 0x2C3B41, 0xE8F0F1, 0x9EB2B7, 0x5FD3BC, 0x0D1417, 0x2EE59D, 0xF56565, 0x4D9DFF, 0xFFC53D],
+        light: [0xF1F6F5, 0xE3EBEA, 0xFFFFFF, 0xE5EEED, 0xFFFFFF, 0xCDD9D8, 0x182326, 0x4C5F64, 0x0E7A69, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x8A5F00],
+    },
+    Palette {
+        id: "blue",
+        name: "Blue",
+        dark: [0x161B26, 0x242C3E, 0x1E2533, 0x29324A, 0x161B26, 0x36415C, 0xEDF0F7, 0xB6BFD2, 0x8FB4FF, 0x101A33, 0x2EE59D, 0xF56565, 0x4D9DFF, 0xFFC53D],
+        light: [0xF3F6FB, 0xECF0F8, 0xFFFFFF, 0xEAECF0, 0xFFFFFF, 0xCFD8E6, 0x17213A, 0x535E75, 0x2653B0, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x8A5F00],
+    },
+    Palette {
+        id: "gold",
+        name: "Gold",
+        dark: [0x1D2030, 0x2C3146, 0x282C40, 0x31364D, 0x1D2030, 0x4A5170, 0xF3F5F6, 0xC6CBDD, 0xF2CD60, 0x1D2030, 0x2EE59D, 0xF56565, 0x4D9DFF, 0xFFC53D],
+        light: [0xE2E5EF, 0xDCE0EC, 0xF2F3F8, 0xDDDFE7, 0xF2F3F8, 0xA5ADC6, 0x1F2437, 0x4B5371, 0x7A4B00, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x815900],
+    },
+    Palette {
+        id: "coral",
+        name: "Coral",
+        dark: [0x17181D, 0x282A31, 0x212329, 0x2E3139, 0x17181D, 0x454954, 0xF2F3F5, 0xB4B9C4, 0xFF8F80, 0x2B0C08, 0x2EE59D, 0xF56565, 0x4D9DFF, 0xFFC53D],
+        light: [0xF1F3F5, 0xECEEF1, 0xFFFFFF, 0xE9EAEB, 0xFFFFFF, 0xC4CAD2, 0x15181D, 0x545C67, 0xB3261E, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x8A5F00],
+    },
+    Palette {
+        id: "plum",
+        name: "Plum",
+        dark: [0x221D2B, 0x322B40, 0x2C2638, 0x383047, 0x221D2B, 0x4D4360, 0xF1ECF7, 0xC9C0D7, 0xF0B46C, 0x2C1C06, 0x2EE59D, 0xF56565, 0x4D9DFF, 0xFFC53D],
+        light: [0xEFEAF6, 0xE8E2F2, 0xFAF8FD, 0xE7E4ED, 0xFAF8FD, 0xCBBFDC, 0x2A2038, 0x5F5273, 0x7D3D92, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x875D00],
+    },
+    Palette {
+        id: "nova",
+        name: "Nova",
+        dark: [0x080D1C, 0x141D3A, 0x0F1730, 0x182344, 0x080D1C, 0x2A3A66, 0xE6EFFF, 0xA3B5D8, 0x58D8FF, 0x03202C, 0x2EE59D, 0xF56565, 0x4D9DFF, 0xFFC53D],
+        light: [0xEAF1FC, 0xE2ECFA, 0xF7FAFF, 0xE2E7F0, 0xF7FAFF, 0xB9CAE6, 0x0F1D3A, 0x4A5A7E, 0x00628F, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x8A5F00],
+    },
 ];
 
 static CHOSEN: AtomicU8 = AtomicU8::new(5);
@@ -136,16 +181,21 @@ pub fn is_arctic() -> bool {
     ALL[CHOSEN.load(Ordering::Relaxed) as usize % ALL.len()].id == ARCTIC_ID
 }
 
-/// One of the looks of known editors is chosen.
+/// The Flow look is chosen: things glide to their place, see motion.rs.
+pub fn is_flow() -> bool {
+    ALL[CHOSEN.load(Ordering::Relaxed) as usize % ALL.len()].id == FLOW_ID
+}
+
+/// One of the looks after Arctic is chosen: those of known editors, Flow, those of GitCraft.
 pub fn is_editor() -> bool {
     editor(ALL[CHOSEN.load(Ordering::Relaxed) as usize % ALL.len()].id)
 }
 
 fn editor(id: &str) -> bool {
-    matches!(id, "onedarkpro" | "github" | "islands")
+    index(id) > index(ARCTIC_ID)
 }
 
-/// Share of the accent in a chosen row of the editor looks. Their dark surfaces are lighter,
+/// Share of the accent in a chosen row of these looks. Their dark surfaces are lighter,
 /// so text needs a darker mark than in the other themes.
 pub const EDITOR_MARK: [f32; 2] = [0.18, 0.16];
 
@@ -303,6 +353,13 @@ mod tests {
     fn arctic_is_there_but_not_the_default() {
         assert_eq!(ALL[index(ARCTIC_ID)].id, ARCTIC_ID);
         assert_ne!(DEFAULT_ID, ARCTIC_ID);
+    }
+
+    #[test]
+    fn every_look_is_there_once() {
+        assert_eq!(ALL[index(FLOW_ID)].id, FLOW_ID);
+        let ids: std::collections::BTreeSet<_> = ALL.iter().map(|p| p.id).collect();
+        assert_eq!((ids.len(), ALL.len()), (17, 17));
     }
 
     #[test]

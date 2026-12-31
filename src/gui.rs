@@ -1093,17 +1093,26 @@ impl App {
                     });
                 }
                 ui.separator();
-                for (i, p) in palette::ALL.iter().enumerate() {
+                // Two columns: one would be higher than a small window.
+                let half = palette::ALL.len().div_ceil(2);
+                egui::Grid::new("colours").num_columns(2).spacing([14.0, 5.0]).show(ui, |ui| for (i, p) in (0..half).flat_map(|i| [i, i + half]).filter_map(|i| Some((i, palette::ALL.get(i)?))) {
                     let german = match p.id {
                         "graphit" => "Graphit",
                         "messgeraet" => "Messgerät",
                         "stahlblau" => "Stahlblau",
                         "monochrom" => "Monochrom",
                         "arctic" => "Arktis",
+                        "mint" => "Minze",
+                        "blue" => "Blau",
+                        "coral" => "Koralle",
+                        "plum" => "Pflaume",
                         _ => p.name,
                     };
                     ui.radio_value(&mut colors, i, t(german, p.name));
-                }
+                    if i >= half {
+                        ui.end_row();
+                    }
+                });
                 if before != (mode, colors) {
                     self.set.mode = mode.id().into();
                     self.set.colors = palette::ALL[colors].id.into();
@@ -1419,7 +1428,8 @@ impl App {
             cols.push((Col::Matches, t("Stellen", "Matches")));
         }
         cols.extend([(Col::Size, t("Größe", "Size")), (Col::Date, t("Geändert", "Modified"))]);
-        tb.header(26.0, |mut h| {
+        let (mut first, mut step) = (None, crate::theme::row_height());
+        let out = tb.header(26.0, |mut h| {
             h.col(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let tip = t("Klick setzt die Sortierung zurück", "Click to reset the sorting");
@@ -1491,15 +1501,17 @@ impl App {
                 });
             }
         })
-        .body(|body| {
+        .body(|mut body| {
+            step += body.ui_mut().spacing().item_spacing.y;
             body.rows(crate::theme::row_height(), self.rows(), |mut row| {
                 let r = row.index();
                 let Some(hit) = self.hit(r) else { return };
                 let Some(e) = ix.entries.get(hit.entry as usize) else { return };
                 row.set_selected(self.marked.contains(&r));
-                row.col(|ui| {
+                let (cell, _) = row.col(|ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.add(egui::Label::new(RichText::new(num(r as u64 + 1)).color(muted())).selectable(false)));
                 });
+                first = first.or(Some(cell.left_top() - egui::vec2(0.0, r as f32 * step)));
                 row.col(|ui| {
                     let icon = if e.is_dir() { "🗀" } else { "🗋" };
                     ui.add(egui::Label::new(RichText::new(icon).color(if e.is_dir() { mark() } else { muted() })).selectable(false));
@@ -1573,6 +1585,13 @@ impl App {
                 });
             });
         });
+        // In Flow a mark in front of the current row glides from row to row.
+        if let (true, Some(at), Some(r)) = (palette::is_flow(), first, self.selected) {
+            let view = out.inner_rect;
+            let y = at.y + step * crate::motion::glide(ui.ctx(), egui::Id::new("row-mark"), r as f32, view.height() / step);
+            let mark = egui::Rect::from_min_size([at.x, y + 4.0].into(), [3.0, step - 9.0].into());
+            ui.painter_at(view).rect_filled(mark, 1.5, accent());
+        }
         new_folder = folder_edge(ui, folder_left, folder, area.y_range(), widest);
         });
         drop(ix);
