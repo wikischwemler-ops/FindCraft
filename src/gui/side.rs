@@ -126,7 +126,7 @@ impl App {
     /// Width at start and the limits of the side bar.
     pub(super) fn side_width(ctx: &egui::Context) -> (f32, std::ops::RangeInclusive<f32>) {
         let w = ctx.screen_rect().width();
-        (340.0, 130.0..=(w * 0.32).clamp(180.0, 600.0))
+        (340.0, 154.0..=(w * 0.32).clamp(180.0, 600.0))
     }
 
     /// No file type and no folder is picked.
@@ -171,7 +171,7 @@ impl App {
         let (count, bytes) = self.facets.iter().fold((0, 0), |s, f| (s.0 + f.1, s.1 + f.2));
         let value = |n: u64, b: u64| if by_size { shell::size(b) } else { num(n) };
         let share = |n: u64, b: u64| if by_size { b as f32 / bytes.max(1) as f32 } else { n as f32 / count.max(1) as f32 };
-        heading(ui, 100.0, t("Dateitypen", "File types"), t("Klick filtert, Strg+Klick wählt mehrere, Rechtsklick schließt aus", "Click filters, Ctrl+click picks several, right-click excludes"), |ui| {
+        heading(ui, 112.0, t("Dateitypen", "File types"), t("Klick filtert, Strg+Klick wählt mehrere, Rechtsklick schließt aus", "Click filters, Ctrl+click picks several, right-click excludes"), |ui| {
             for (size, s, tip) in [(false, t("Anzahl", "Files"), t("Nach Anzahl der Treffer vergleichen", "Compare by number of hits")), (true, t("Größe", "Size"), t("Nach Größe vergleichen", "Compare by size"))] {
                 if ui.add(egui::Button::new(s).selected(by_size == size)).on_hover_text(tip).clicked() && by_size != size {
                     self.set.by_size = size;

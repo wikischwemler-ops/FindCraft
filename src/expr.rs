@@ -582,7 +582,13 @@ pub fn type_list(s: &str) -> Vec<String> {
 /// with \\ or / at the end it is a folder with everything in it. None if the text is empty.
 pub fn exclude(s: &str) -> Option<Expr> {
     let mut all = vec![];
-    for w in s.split([';', ',']).map(str::trim) {
+    // A separator inside quotes belongs to the name; no file name contains a quote.
+    let mut inside = false;
+    let parts = s.split(|c| {
+        inside ^= c == '"';
+        !inside && matches!(c, ';' | ',')
+    });
+    for w in parts.map(|w| w.trim().trim_matches('"').trim()) {
         let folder = w.ends_with(['\\', '/']);
         let w = w.trim_end_matches(['\\', '/']);
         if w.is_empty() {
@@ -645,7 +651,7 @@ mod tests {
     fn excluded_files() {
         assert!(exclude(" ; ").is_none());
         let keep = |q, n| exclude(q).unwrap().matches(&item(n), &mut String::new());
-        for (q, gone, stays) in [("*.log", "a.LOG", "a.log.txt"), ("log", "a.log", "catalog"), (".map; min.js", "app.min.js", "admin.js"), ("Makefile", "makefile", "makefile2"), ("run-??.txt", "run-01.txt", "run-1.txt")] {
+        for (q, gone, stays) in [("*.log", "a.LOG", "a.log.txt"), ("log", "a.log", "catalog"), (".map; min.js", "app.min.js", "admin.js"), ("Makefile", "makefile", "makefile2"), ("run-??.txt", "run-01.txt", "run-1.txt"), ("*.log, \"*.a,b\"", "x.a,b", "x.b"), ("*.log, *.tmp", "x.tmp", "x.b")] {
             assert!(!keep(q, gone), "{q} {gone}");
             assert!(keep(q, stays), "{q} {stays}");
         }

@@ -1230,7 +1230,7 @@ impl App {
 
     /// Adds a file type to the excluded ones and removes its hits.
     fn leave_out(&mut self, ctx: &egui::Context, ext: &str) {
-        let add = format!("*.{ext}");
+        let add = if ext.contains([';', ',']) { format!("\"*.{ext}\"") } else { format!("*.{ext}") };
         let old = self.exclude.trim().trim_end_matches([';', ',']).trim_end().to_string();
         self.exclude = if old.is_empty() { add.clone() } else { format!("{old}; {add}") };
         let ready = self.reads && !self.searching() && self.quiet.is_none();
