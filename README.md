@@ -2,9 +2,9 @@
 
 Very fast file search for Windows, written in Rust. It finds files by name and by content, in folders and on whole drives, shows the matches in a preview and also reads Office, PDF and ZIP files. A command line and an MCP server for AI assistants are included.
 
-![FindCraft: content search with a preview of the matches](docs/images/contents.png)
+![FindCraft: content search with a preview of the matches](docs/images/window-contents.png)
 
-![FindCraft: name search with file types and folders on the left](docs/images/names.png)
+![FindCraft: name search with file types and folders on the left](docs/images/window-names.png)
 
 ## Key points
 

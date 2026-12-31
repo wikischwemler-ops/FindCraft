@@ -4,21 +4,21 @@ Full manual. Short version: [README.md](../README.md)
 
 Very fast file search for Windows, written in Rust: by **content** and by **name** (text, wildcards, regular expressions), in folders and on whole drives.
 
-![Content search with a preview of the matches](images/contents.png)
+![Content search with a preview of the matches](images/window-contents.png)
 *Content search: the matches of the selected file are shown below the list.*
 
-![Name search with file types by frequency](images/names.png)
+![Name search with file types by frequency](images/window-names.png)
 *Name search: file types and folders with their share on the left, one click filters.*
 
 | | |
 |---|---|
-| ![Start page with examples](images/start.png) | ![Help with all search terms](images/help.png) |
+| ![Start page with examples](images/window-start.png) | ![Help with all search terms](images/window-help.png) |
 | *Start page: click an example to try it.* | *Help (F1): search terms, regular expressions and keys.* |
 
-![The same search in the dark mode](images/dark.png)
+![The same search in the dark mode](images/window-dark.png)
 *Six colour themes, each light and dark: Menu → Appearance.*
 
-![The same search in the Arctic theme](images/arctic.png)
+![The same search in the Arctic theme](images/window-arctic.png)
 *The Arctic theme, light or dark, is there to choose and not the default.*
 
 ![One Dark Pro, GitHub and Islands, each dark and light](images/looks.png)
