@@ -38,6 +38,7 @@ Each of them happened during development or was found in tests. "Check" names a 
 19. **Window reaches outside the display.** `fit.rs`. Check: `fits_typical_displays`, `comes_back_inside`.
 20. **Search fields end at different places.** The widest button group of the last frame sets all widths (`field`).
 21. **Double-click opens the file although the preview is closed.** First bring back the preview.
+44. **A click on the name or the magnifier inside a search field does nothing.** They are only painted; the whole field must take the click and give the text the focus. Check: `whole_field_takes_the_click`.
 
 ## Search
 

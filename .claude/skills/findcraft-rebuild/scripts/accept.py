@@ -10,7 +10,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 # Every test guards a function or a fixed bug (references/fixed-bugs.md).
 TESTS = """wildcards_and_words excluded_files whole_words logic properties sizes dates content_word errors_are_reported
 filters_alone_are_a_search tags_become_text fits_typical_displays comes_back_inside dragged_height_stays_whatever_the_content
-folder_edge_drags_and_fits folders_above folder_tree folders_in_the_side_bar long_names_lose_their_middle
+folder_edge_drags_and_fits whole_field_takes_the_click folders_above folder_tree folders_in_the_side_bar long_names_lose_their_middle
 bars_are_visible_and_text_on_them_readable table_shows_whole_paths copies_files_and_text versions_parse newer_only_when_really_newer
 finds_the_setup_asset names excluded types scope_is_a_folder_not_a_prefix contents match_positions index_survives_saving roots
 documents inside_zip without_subfolders hidden_files encodings parts_of_a_file protocol search_and_read""".split()
