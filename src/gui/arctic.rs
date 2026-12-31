@@ -1,4 +1,4 @@
-//! Arrangement of the window in the Apple style: one large search field, a side bar with places
+//! Arrangement of the window in the Arctic theme: one large search field, a side bar with places
 //! and file types, everything rare in the filter panel. What it does is the same as in the
 //! other themes; only `draw` decides which arrangement is shown.
 use super::*;
@@ -146,10 +146,10 @@ impl App {
         (!v.is_empty()).then(|| format!("{} {}", t("Diese Filter blenden Dateien aus:", "These filters hide files:"), v.join("  ·  ")))
     }
 
-    pub(super) fn apple_top(&mut self, ctx: &egui::Context) {
+    pub(super) fn arctic_top(&mut self, ctx: &egui::Context) {
         let mut now = false;
         let mut soon = false;
-        egui::TopBottomPanel::top("apple_top").frame(egui::Frame::new().fill(panel()).inner_margin(egui::Margin::symmetric(16, 14))).show(ctx, |ui| {
+        egui::TopBottomPanel::top("arctic_top").frame(egui::Frame::new().fill(panel()).inner_margin(egui::Margin::symmetric(16, 14))).show(ctx, |ui| {
             ui.spacing_mut().item_spacing = [10.0, 10.0].into();
             let bad = self.regex_errors();
             let wide = ui.available_width();
@@ -357,12 +357,12 @@ impl App {
     }
 
     /// Places to search and the file types of the hits. Always there, so the table stays in place.
-    pub(super) fn apple_side(&mut self, ctx: &egui::Context) {
+    pub(super) fn arctic_side(&mut self, ctx: &egui::Context) {
         let mut now = false;
         let mut click = None;
         let mut out = None;
         let start = (ctx.screen_rect().width() * 0.2).clamp(150.0, 210.0);
-        egui::SidePanel::left("apple_side").resizable(true).default_width(start).width_range(130.0..=320.0).frame(egui::Frame::new().fill(panel()).inner_margin(egui::Margin::symmetric(10, 12))).show(ctx, |ui| {
+        egui::SidePanel::left("arctic_side").resizable(true).default_width(start).width_range(130.0..=320.0).frame(egui::Frame::new().fill(panel()).inner_margin(egui::Margin::symmetric(10, 12))).show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 heading(ui, t("Orte", "Places"));
@@ -507,7 +507,7 @@ mod tests {
     impl Window {
         fn new(size: [f32; 2]) -> Window {
             let ctx = egui::Context::default();
-            let base = std::env::temp_dir().join(format!("findcraft-apple-{}", std::process::id()));
+            let base = std::env::temp_dir().join(format!("findcraft-arctic-{}", std::process::id()));
             // `shot` keeps own settings and the update check out of it. No theme here: it is one for all tests.
             let start = Start { folder: Some(base.join("none").display().to_string()), shot: Some(base.join("x.png")), ..Default::default() };
             Window { app: App::new(&ctx, start), ctx, size: size.into(), time: 0.0 }
@@ -520,9 +520,9 @@ mod tests {
             self.ctx
                 .run(input, |ctx| {
                     app.keys(ctx);
-                    app.apple_top(ctx);
+                    app.arctic_top(ctx);
                     app.status(ctx);
-                    app.apple_side(ctx);
+                    app.arctic_side(ctx);
                     egui::CentralPanel::default().show(ctx, |ui| app.table(ui));
                 })
                 .shapes

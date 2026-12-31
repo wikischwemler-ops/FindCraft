@@ -1,4 +1,4 @@
-//! Look: cards with rounded corners in one of the colour themes, light or dark. The Apple
+//! Look: cards with rounded corners in one of the colour themes, light or dark. The Arctic
 //! style changes the shapes too: rounder, white controls with a fine edge, a round main button.
 use crate::palette::{self, Mode};
 use eframe::egui::{self, Color32, CornerRadius, Stroke};
@@ -55,34 +55,34 @@ pub use colours::*;
 
 /// Text on a chosen button or line: a bit stronger where the accent is weak.
 pub fn chosen_text() -> Color32 {
-    match (palette::is_apple(), palette::is_dark()) {
+    match (palette::is_arctic(), palette::is_dark()) {
         (true, true) => mix(palette::accent(), 0xFF_FFFF, 0.35),
         (true, false) => mix(palette::accent(), 0, 0.2),
         _ => accent(),
     }
 }
 
-/// Area behind the table in the Apple style.
+/// Area behind the table in the Arctic theme.
 pub fn list() -> Color32 {
     if palette::is_dark() { bg() } else { card() }
 }
 
 /// Height of a row of the table.
 pub fn row_height() -> f32 {
-    if palette::is_apple() { 28.0 } else { 22.0 }
+    if palette::is_arctic() { 28.0 } else { 22.0 }
 }
 
 /// Height of fields and buttons.
 pub const H: f32 = 26.0;
 
 fn apply(ctx: &egui::Context) {
-    let apple = palette::is_apple();
+    let arctic = palette::is_arctic();
     let mut v = if palette::is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = bg();
     v.window_fill = panel();
     v.extreme_bg_color = rgb(palette::input());
     v.faint_bg_color = card();
-    v.selection.bg_fill = accent().gamma_multiply(match (apple, palette::is_dark()) {
+    v.selection.bg_fill = accent().gamma_multiply(match (arctic, palette::is_dark()) {
         (true, true) | (false, false) => 0.18,
         (true, false) => 0.1,
         (false, true) => 0.32,
@@ -90,7 +90,7 @@ fn apply(ctx: &egui::Context) {
     let chosen = chosen_text();
     v.selection.stroke = Stroke::new(1.0_f32, chosen);
     v.hyperlink_color = accent();
-    let r = CornerRadius::same(if apple { 5 } else { 4 });
+    let r = CornerRadius::same(if arctic { 5 } else { 4 });
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.corner_radius = r;
     }
@@ -106,7 +106,7 @@ fn apply(ctx: &egui::Context) {
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.fg_stroke.color = text();
     }
-    if apple {
+    if arctic {
         v.faint_bg_color = if palette::is_dark() { panel() } else { bg() };
         let (rest, over) = if palette::is_dark() { (palette::surface2(), palette::line()) } else { (palette::surface(), palette::bg()) };
         v.widgets.inactive.weak_bg_fill = rgb(rest);
@@ -127,7 +127,7 @@ fn apply(ctx: &egui::Context) {
     s.spacing.slider_width = 160.0;
     s.spacing.interact_size.y = 22.0;
     s.spacing.icon_width = 15.0;
-    for (style, size) in if apple {
+    for (style, size) in if arctic {
         [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.0), (egui::TextStyle::Heading, 21.0), (egui::TextStyle::Monospace, 13.5)]
     } else {
         [(egui::TextStyle::Body, 13.0), (egui::TextStyle::Button, 13.0), (egui::TextStyle::Small, 11.0), (egui::TextStyle::Heading, 18.0), (egui::TextStyle::Monospace, 13.0)]
@@ -147,7 +147,7 @@ pub fn primary_button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Res
         enabled,
         egui::Button::new(egui::RichText::new(text).strong().color(rgb(palette::on_accent_fill())))
             .fill(rgb(palette::accent_fill()))
-            .corner_radius(if palette::is_apple() { H / 2.0 } else { 4.0 })
+            .corner_radius(if palette::is_arctic() { H / 2.0 } else { 4.0 })
             .min_size(egui::vec2(104.0, H)),
     )
 }

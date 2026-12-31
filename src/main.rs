@@ -27,13 +27,13 @@ struct Args {
     /// Open the help first, for --shot
     #[arg(long)]
     shot_help: bool,
-    /// Open the filter panel of the Apple style first, for --shot
+    /// Open the filter panel of the Arctic theme first, for --shot
     #[arg(long)]
     shot_filters: bool,
     /// light, dark or system, for --shot
     #[arg(long)]
     shot_mode: Option<String>,
-    /// Colour theme (graphit, messgeraet, stahlblau, windows11, monochrom, petrol, apple), for --shot
+    /// Colour theme (graphit, messgeraet, stahlblau, windows11, monochrom, petrol, arctic), for --shot
     #[arg(long)]
     shot_colors: Option<String>,
 }

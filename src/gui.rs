@@ -18,7 +18,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-mod apple;
+mod arctic;
 
 /// Below this age (seconds) an index counts as fresh.
 const FRESH: u64 = 60;
@@ -66,7 +66,7 @@ struct App {
     name_width: f32,
     flat: bool,
     help: bool,
-    /// Apple style: the filter panel is open, and where its button is.
+    /// Arctic theme: the filter panel is open, and where its button is.
     filter_open: bool,
     filter_at: egui::Rect,
     /// Search given on the command line: also reads contents at once.
@@ -1057,7 +1057,7 @@ impl App {
 
     fn menu(&mut self, ui: &mut egui::Ui, now: &mut bool) {
         ui.menu_button(t("Menü", "Menu"), |ui| {
-            if palette::is_apple() && ui.button(t("Hilfe (F1)", "Help (F1)")).on_hover_text(t("Suchbegriffe und Tasten erklären", "Explain search terms and keys")).clicked() {
+            if palette::is_arctic() && ui.button(t("Hilfe (F1)", "Help (F1)")).on_hover_text(t("Suchbegriffe und Tasten erklären", "Explain search terms and keys")).clicked() {
                 self.help = !self.help;
                 ui.close_menu();
             }
@@ -1087,7 +1087,7 @@ impl App {
                 }
                 ui.separator();
                 for (i, p) in palette::ALL.iter().enumerate() {
-                    let german = ["Graphit", "Messgerät", "Stahlblau", "Windows 11", "Monochrom", "Petrol", "Apple-Stil"][i];
+                    let german = ["Graphit", "Messgerät", "Stahlblau", "Windows 11", "Monochrom", "Petrol", "Arktis"][i];
                     ui.radio_value(&mut colors, i, t(german, p.name));
                 }
                 if before != (mode, colors) {
@@ -1355,7 +1355,7 @@ impl App {
                     title(ui, t("Nichts gefunden", "Nothing found"));
                     let q = &self.query;
                     let mut tips = vec![];
-                    let blamed = if palette::is_apple() { self.blamed() } else { None };
+                    let blamed = if palette::is_arctic() { self.blamed() } else { None };
                     if let Some(b) = &blamed {
                         tips.push(b.as_str());
                     } else if self.filtered() {
@@ -1931,10 +1931,10 @@ impl App {
         self.update_bar(ctx);
         self.help(ctx);
         // Asked once: the menu can change the theme in the middle of a picture.
-        if palette::is_apple() {
-            self.apple_top(ctx);
+        if palette::is_arctic() {
+            self.arctic_top(ctx);
             self.status(ctx);
-            self.apple_side(ctx);
+            self.arctic_side(ctx);
             self.preview(ctx);
             egui::CentralPanel::default().frame(egui::Frame::central_panel(&ctx.style()).fill(crate::theme::list())).show(ctx, |ui| self.table(ui));
         } else {

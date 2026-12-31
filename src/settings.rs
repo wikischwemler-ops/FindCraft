@@ -86,7 +86,10 @@ fn file() -> PathBuf {
 
 impl Settings {
     pub fn load() -> Self {
-        let s: Settings = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut s: Settings = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if s.colors == "apple" {
+            s.colors = "arctic".into(); // id of version 0.2.3
+        }
         s.apply();
         s
     }
