@@ -1,11 +1,13 @@
 //! The six colour themes of all tools, each light and dark. Ids and colours are the same
-//! in every tool (as in LabPower); change them everywhere or not at all.
+//! in every tool (as in LabPower); change them everywhere or not at all. The seventh, the
+//! Apple style, is an extra to choose and never the default.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 /// Light is the default. To follow Windows by default, change only this line.
 pub const DEFAULT_MODE: Mode = Mode::Light;
 pub const DEFAULT_ID: &str = "petrol";
+pub const APPLE_ID: &str = "apple";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -43,7 +45,7 @@ pub struct Palette {
 }
 
 #[rustfmt::skip]
-pub const ALL: [Palette; 6] = [
+pub const ALL: [Palette; 7] = [
     Palette {
         id: "graphit",
         name: "Graphite",
@@ -80,6 +82,13 @@ pub const ALL: [Palette; 6] = [
         dark: [0x0B1214, 0x0F171A, 0x131D21, 0x1B282D, 0x0B1214, 0x26363C, 0xEEF1F4, 0xA3B1B7, 0x1FD6C6, 0x04201D, 0x2EE59D, 0xF56565, 0x4D9DFF, 0xFFC53D],
         light: [0xF0F4F4, 0xE2EAEA, 0xFFFFFF, 0xE8EAEA, 0xFFFFFF, 0xC1D2D3, 0x111A1A, 0x365456, 0x007A71, 0xFFFFFF, 0x0A7546, 0xB3281E, 0x1262C4, 0x8A5F00],
     },
+    // Only in FindCraft and ScreenCraft so far; it also changes shapes, see theme.rs.
+    Palette {
+        id: "apple",
+        name: "Apple style",
+        dark: [0x1C1C1E, 0x242426, 0x2C2C2E, 0x3A3A3C, 0x1C1C1E, 0x48484A, 0xFFFFFF, 0xB4B4B9, 0x3F9EFF, 0x00152B, 0x30D158, 0xFF6961, 0x5CB8FF, 0xFFD60A],
+        light: [0xF2F2F7, 0xE9E9EE, 0xFFFFFF, 0xE5E5EA, 0xFFFFFF, 0xD1D1D6, 0x000000, 0x5A5A5F, 0x0062CE, 0xFFFFFF, 0x007A2D, 0xD70F26, 0x0062CE, 0x8A5A00],
+    },
 ];
 
 static CHOSEN: AtomicU8 = AtomicU8::new(5);
@@ -99,6 +108,33 @@ pub fn choose(id: &str, dark: bool) {
 
 pub fn is_dark() -> bool {
     DARK.load(Ordering::Relaxed)
+}
+
+/// The Apple style is chosen: other shapes too, not only other colours.
+pub fn is_apple() -> bool {
+    ALL[CHOSEN.load(Ordering::Relaxed) as usize % ALL.len()].id == APPLE_ID
+}
+
+/// Area under white text in the Apple style. Its accent is made for text; a blue that is
+/// readable on dark cards is too light under white.
+const APPLE_FILL: [u32; 2] = [0x0071EC, 0x0974DF];
+
+/// Filled buttons and marks in the accent colour.
+pub fn accent_fill() -> u32 {
+    if is_apple() {
+        APPLE_FILL[usize::from(is_dark())]
+    } else {
+        accent()
+    }
+}
+
+/// Text on `accent_fill`.
+pub fn on_accent_fill() -> u32 {
+    if is_apple() {
+        0xFF_FFFF
+    } else {
+        on_accent()
+    }
 }
 
 fn get(i: usize) -> u32 {
@@ -178,6 +214,19 @@ mod tests {
                 assert!(contrast(c[9], c[8]) >= 4.5, "{}: text on the accent", p.id);
             }
         }
+    }
+
+    #[test]
+    fn white_is_readable_on_the_apple_fill() {
+        for fill in APPLE_FILL {
+            assert!(contrast(0xFF_FFFF, fill) >= 4.5, "{fill:06X}");
+        }
+    }
+
+    #[test]
+    fn apple_is_there_but_not_the_default() {
+        assert_eq!(ALL[index(APPLE_ID)].id, APPLE_ID);
+        assert_ne!(DEFAULT_ID, APPLE_ID);
     }
 
     #[test]
