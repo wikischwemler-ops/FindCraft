@@ -36,9 +36,11 @@ Each of them happened during development or was found in tests. "Check" names a 
 17. **List flickers when the refreshed index is ready.** Collect hidden (`quiet`), swap after sorting, keep the selection by path.
 18. **Selection moves to other files after sorting.** Never reorder `hits`, only `view`; map selections through the hit number.
 19. **Window reaches outside the display.** `fit.rs`. Check: `fits_typical_displays`, `comes_back_inside`.
-20. **Search fields end at different places.** The widest button group of the last frame sets all widths (`field`).
+20. **Search fields end at different places.** No buttons behind the fields; all end at the right edge.
 21. **Double-click opens the file although the preview is closed.** First bring back the preview.
 44. **It is not clear where a search field begins.** The Arctic theme had the name inside the frame and put "Search in" beside another field without drive buttons. One arrangement for all themes: label, then field, "Search in" with its drives in an own line. Check: `labels_in_front_and_drives_in_an_own_line`.
+45. **A pasted search finds nothing.** Copied text ends with a line break that got into the field unseen. Check: `fields_copy_and_paste`.
+46. **`*.jpg, *.txt` finds nothing.** A comma separates like `;`, except in `size:>1,5MB`, `ext:c,h` and quotes. "Exclude" on a file type with a separator in it (`.a,b`) writes it in quotes. Check: `wildcards_and_words`, `excluded_files`, `roots`.
 
 ## Search
 

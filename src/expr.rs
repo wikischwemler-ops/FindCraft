@@ -326,7 +326,7 @@ fn lex(s: &str) -> Vec<Tok> {
     while i < c.len() {
         match c[i] {
             x if x.is_whitespace() => i += 1,
-            ';' | '|' => {
+            ';' | ',' | '|' => {
                 out.push(Tok::Alt);
                 i += 1;
             }
@@ -347,6 +347,16 @@ fn lex(s: &str) -> Vec<Tok> {
             _ => {
                 let (mut w, mut k, mut quoted, mut plain) = (String::new(), None, false, false);
                 while i < c.len() && !c[i].is_whitespace() && !matches!(c[i], ';' | '|') && !(c[i] == ')' && depth > 0) {
+                    // A comma separates like ";", but not in size:>1,5MB, ext:c,h and content:a,b.
+                    let next = c.get(i + 1).copied().unwrap_or(' ');
+                    let inside = match k {
+                        Some("size") => next.is_ascii_digit() && w.ends_with(|c: char| c.is_ascii_digit()),
+                        Some("ext" | "content") => !next.is_whitespace(),
+                        _ => false,
+                    };
+                    if c[i] == ',' && !inside {
+                        break;
+                    }
                     match c[i] {
                         '"' => {
                             quoted = true;
@@ -572,7 +582,13 @@ pub fn type_list(s: &str) -> Vec<String> {
 /// with \\ or / at the end it is a folder with everything in it. None if the text is empty.
 pub fn exclude(s: &str) -> Option<Expr> {
     let mut all = vec![];
-    for w in s.split([';', ',']).map(str::trim) {
+    // A separator inside quotes belongs to the name; no file name contains a quote.
+    let mut inside = false;
+    let parts = s.split(|c| {
+        inside ^= c == '"';
+        !inside && matches!(c, ';' | ',')
+    });
+    for w in parts.map(|w| w.trim().trim_matches('"').trim()) {
         let folder = w.ends_with(['\\', '/']);
         let w = w.trim_end_matches(['\\', '/']);
         if w.is_empty() {
@@ -614,6 +630,13 @@ mod tests {
         assert!(hit("*.hex", "Firmware.HEX"));
         assert!(!hit("*.hex", "firmware.hex.bak"));
         assert!(hit("*.hex; *.bin", "a.bin"));
+        // A comma is the same, also typed twice; in quotes it belongs to the name.
+        for q in ["*.hex, *.bin", "*.hex,*.bin", "*.hex,, *.bin", ",*.bin,", "*.hex , *.bin", "*.hex,;*.bin", "size:>1,5MB, *.bin", "*.bin,size:>99GB", "ext:hex,bin"] {
+            assert!(hit(q, "a.bin"), "{q}");
+            assert!(q.contains("size") || !hit(q, "a.txt"), "{q}");
+        }
+        assert!(!hit("size:>2,5MB", "a.bin") && hit("size:>1,5MB", "a.bin"));
+        assert!(hit("\"a, b\"", "a, b.txt") && !hit("\"a, b\"", "a.txt"));
         assert!(hit("ware", "firmware.hex"));
         assert!(!hit("a.b", "axb"));
         assert!(hit("fw_??.bin", "fw_01.bin"));
@@ -628,7 +651,7 @@ mod tests {
     fn excluded_files() {
         assert!(exclude(" ; ").is_none());
         let keep = |q, n| exclude(q).unwrap().matches(&item(n), &mut String::new());
-        for (q, gone, stays) in [("*.log", "a.LOG", "a.log.txt"), ("log", "a.log", "catalog"), (".map; min.js", "app.min.js", "admin.js"), ("Makefile", "makefile", "makefile2"), ("run-??.txt", "run-01.txt", "run-1.txt")] {
+        for (q, gone, stays) in [("*.log", "a.LOG", "a.log.txt"), ("log", "a.log", "catalog"), (".map; min.js", "app.min.js", "admin.js"), ("Makefile", "makefile", "makefile2"), ("run-??.txt", "run-01.txt", "run-1.txt"), ("*.log, \"*.a,b\"", "x.a,b", "x.b"), ("*.log, *.tmp", "x.tmp", "x.b")] {
             assert!(!keep(q, gone), "{q} {gone}");
             assert!(keep(q, stays), "{q} {stays}");
         }
@@ -657,7 +680,7 @@ mod tests {
         assert!(!hit("main -(x OR .c)", "main.c"));
         assert!(hit("usb-kabel", "USB-Kabel.txt"));
         // Unfinished input while typing must not fail
-        for q in ["(", ")", "a OR", "NOT", "-", ";", "a;", "größe:", "\"abc", "a AND", "() OR ;"] {
+        for q in ["(", ")", "a OR", "NOT", "-", ";", "a;", ",", "a,", ",,", "-,", "größe:,", "größe:", "\"abc", "a AND", "() OR ;"] {
             parse(q, false, false).unwrap();
         }
     }

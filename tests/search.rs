@@ -167,6 +167,17 @@ fn roots() {
     let p = t.path().to_string_lossy().into_owned();
     assert_eq!(index::parse_roots(&format!("{p}\\a;{p}; {p}\\")).unwrap().len(), 1);
     assert!(index::parse_roots(&format!("{p}\\missing")).is_err());
+    // A comma separates too, except where it is part of a folder name.
+    for d in ["one", "two", "Miller, Ann", "Miller"] {
+        std::fs::create_dir_all(t.path().join(d)).unwrap();
+    }
+    let n = |s: &str| index::parse_roots(&s.replace('~', &p)).map(|v| v.iter().map(|r| r[p.len()..].to_string()).collect::<Vec<_>>());
+    for s in ["~\\one,~\\two", "~\\one, ~\\two", "~\\one,,~\\two,", "\"~\\one\",\"~\\two\"", "~\\one; ~\\two"] {
+        assert_eq!(n(s).unwrap(), ["\\one", "\\two"], "{s}");
+    }
+    assert_eq!(n("~\\Miller, Ann").unwrap(), ["\\Miller, Ann"]);
+    assert_eq!(n("~\\one, ~\\Miller, Ann, ~\\two").unwrap(), ["\\one", "\\two", "\\Miller, Ann"]);
+    assert!(n("~\\one, ~\\missing").is_err());
 }
 
 #[test]
