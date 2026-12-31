@@ -62,6 +62,11 @@ pub fn chosen_text() -> Color32 {
     }
 }
 
+/// Bars behind names in the side bar.
+pub fn bar() -> Color32 {
+    rgb(palette::bar())
+}
+
 /// Area behind the table in the Arctic theme.
 pub fn list() -> Color32 {
     if palette::is_dark() { bg() } else { card() }

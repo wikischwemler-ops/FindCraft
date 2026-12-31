@@ -47,6 +47,8 @@ pub struct Settings {
     pub preview_height: f32,
     /// Width of the folder column, 0 = automatic.
     pub folder_width: f32,
+    /// The bars in the side bar compare sizes, not numbers of files.
+    pub by_size: bool,
     pub recent: Vec<Saved>,
     pub stored: Vec<Saved>,
 }
@@ -74,6 +76,7 @@ impl Default for Settings {
             no_preview: false,
             preview_height: 0.0,
             folder_width: 0.0,
+            by_size: false,
             recent: vec![],
             stored: vec![],
         }

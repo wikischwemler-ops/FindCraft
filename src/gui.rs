@@ -11,7 +11,7 @@ use crate::{fit, shell, update};
 use eframe::egui::{self, text::LayoutJob, Align, Color32, FontId, Key, Layout, RichText, TextFormat};
 use egui_extras::{Column, TableBuilder};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver};
@@ -19,6 +19,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod arctic;
+mod side;
 
 /// Below this age (seconds) an index counts as fresh.
 const FRESH: u64 = 60;
@@ -73,10 +74,18 @@ struct App {
     given: bool,
     /// The running query reads contents (also through `inhalt:…`).
     reads: bool,
-    /// Frequency of each file type among the hits, most frequent first.
-    facets: Vec<(String, u64)>,
+    /// File types among the hits with their number and size, the most important first.
+    facets: Vec<(String, u64, u64)>,
     /// Types picked in the side bar; empty = all.
     picked: Vec<String>,
+    /// Folder picked in the side bar.
+    folder: Option<String>,
+    /// Folders of the hits, the ones on screen, and those opened or closed by hand.
+    tree: Vec<sort::Node>,
+    lines: Vec<usize>,
+    open: HashMap<String, bool>,
+    /// The side bar lists all file types, not only the first ones.
+    all_types: bool,
     /// Rows of the table: positions in `hits`, which itself is never reordered.
     view: Vec<u32>,
     drives: Vec<String>,
@@ -232,6 +241,11 @@ impl App {
             reads: false,
             facets: vec![],
             picked: vec![],
+            folder: None,
+            tree: vec![],
+            lines: vec![],
+            open: HashMap::new(),
+            all_types: false,
             view: vec![],
             drives: shell::drives(),
             index: None,
@@ -400,6 +414,9 @@ impl App {
         self.dirty = false;
         self.facets.clear();
         self.picked.clear();
+        self.folder = None;
+        self.lines.clear();
+        discard(std::mem::take(&mut self.tree));
         self.view.clear();
         self.pick(None);
     }
@@ -431,6 +448,8 @@ impl App {
             hits: hits.iter().map(|h| (h.entry, h.count)).collect(),
             order: self.order(),
             picked: self.picked.clone(),
+            folder: self.folder.clone(),
+            by_size: self.set.by_size,
             path: if fresh { self.selected.and_then(|r| self.path(r)) } else { None },
         };
         self.dirty = false;
@@ -459,6 +478,8 @@ impl App {
         self.sort_time = time;
         self.last_sort = Instant::now();
         self.facets = s.types;
+        discard(std::mem::replace(&mut self.tree, s.tree));
+        self.lay_out();
         if fresh {
             let Some((ix, v)) = self.quiet.take() else { return };
             discard(std::mem::replace(&mut self.hits, v));
@@ -468,7 +489,7 @@ impl App {
             return;
         }
         let mut view = s.view;
-        if self.picked.is_empty() {
+        if self.all_shown() {
             view.extend(s.count as u32..self.hits.len() as u32); // came in meanwhile
         }
         let old = std::mem::replace(&mut self.view, view);
@@ -566,7 +587,7 @@ impl App {
                     None => {
                         let from = self.hits.len() as u32;
                         self.hits.extend(h);
-                        if self.picked.is_empty() {
+                        if self.all_shown() {
                             self.view.extend(from..self.hits.len() as u32); // sorted in a moment
                         }
                         self.dirty = true;
@@ -1140,7 +1161,7 @@ impl App {
                     ui.spinner();
                 }
                 if !self.query.is_empty() {
-                    let part = if self.picked.is_empty() { String::new() } else { format!("{} {} ", num(self.rows() as u64), t("von", "of")) };
+                    let part = if self.all_shown() { String::new() } else { format!("{} {} ", num(self.rows() as u64), t("von", "of")) };
                     ui.label(RichText::new(format!("{part}{} {}", num(self.hits.len() as u64), t("Treffer", "hits"))).strong().color(accent()));
                 }
                 if self.marked.len() > 1 {
@@ -1189,56 +1210,15 @@ impl App {
         });
     }
 
-    /// Side bar: file types by frequency; a click filters, Ctrl+click adds.
+    /// Side bar: file types and folders with their share of the hits.
     fn types_bar(&mut self, ctx: &egui::Context) {
         if self.hits.is_empty() || self.facets.is_empty() {
             return;
         }
-        let mut click = None;
-        let mut out = None;
-        egui::SidePanel::left("types").resizable(true).default_width(170.0).width_range(120.0..=320.0).frame(egui::Frame::new().fill(crate::theme::panel()).inner_margin(10)).show(ctx, |ui| {
-            ui.label(RichText::new(t("Dateitypen", "File types")).color(muted())).on_hover_text(t("Klick filtert, Strg+Klick wählt mehrere, Rechtsklick schließt aus", "Click filters, Ctrl+click picks several, right-click excludes"));
-            let total = self.hits.len() as u64;
-            let mut line = |ui: &mut egui::Ui, on: bool, name: &str, n: u64, key: Option<&str>| {
-                let (rect, r) = ui.allocate_exact_size([ui.available_width(), 22.0].into(), egui::Sense::click());
-                let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-                if on || r.hovered() {
-                    p.rect_filled(rect, 6.0, if on { accent().gamma_multiply(0.30) } else { card() });
-                }
-                let mut bar = rect.shrink2([6.0, 0.0].into());
-                bar.min.y = bar.max.y - 3.0;
-                bar.set_width((bar.width() * n as f32 / total as f32).max(2.0));
-                p.rect_filled(bar, 1.0, accent().gamma_multiply(0.6));
-                let c = rect.center().y - 1.0;
-                let end = p.text([rect.right() - 6.0, c].into(), egui::Align2::RIGHT_CENTER, num(n), FontId::proportional(12.0), muted());
-                let left = egui::Rect::from_min_max(rect.min, [end.left() - 6.0, rect.max.y].into());
-                p.with_clip_rect(left.intersect(ui.clip_rect())).text([rect.left() + 6.0, c].into(), egui::Align2::LEFT_CENTER, name, FontId::proportional(13.0), crate::theme::text());
-                r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, format!("{name} {n}")));
-                if r.clicked() {
-                    click = Some(key.map(str::to_string));
-                }
-                if let Some(k) = key.filter(|k| !matches!(*k, "" | "/")) {
-                    r.context_menu(|ui| {
-                        if ui.button(format!("{} {name}", t("Ausschließen:", "Exclude"))).clicked() {
-                            out = Some(k.to_string());
-                            ui.close_menu();
-                        }
-                    });
-                }
-            };
-            line(ui, self.picked.is_empty(), t("Alle Typen", "All types"), total, None);
-            egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, 22.0, self.facets.len(), |ui, range| {
-                for (k, n) in &self.facets[range] {
-                    let name = match k.as_str() {
-                        "/" => t("Ordner", "Folders").to_string(),
-                        "" => t("ohne Endung", "no extension").to_string(),
-                        k => format!(".{k}"),
-                    };
-                    line(ui, self.picked.contains(k), &name, *n, Some(k));
-                }
-            });
+        let (start, range) = App::side_width(ctx);
+        egui::SidePanel::left("types").resizable(true).default_width(start).width_range(range).frame(egui::Frame::new().fill(crate::theme::panel()).inner_margin(10)).show(ctx, |ui| {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.side_lists(ui, 22.0));
         });
-        self.type_clicked(ctx, click, out);
     }
 
     /// Click on a file type in the side bar (`Some(None)` = all types), or exclude one.
@@ -1278,12 +1258,12 @@ impl App {
         let mut buf = String::new();
         // Hits keep the order on screen, so nothing jumps until the new sort is there.
         let mut hits: Vec<Option<Hit>> = std::mem::take(&mut self.hits).into_iter().map(Some).collect();
-        let order: Vec<u32> = if self.picked.is_empty() { self.view.clone() } else { (0..hits.len() as u32).collect() };
+        let order: Vec<u32> = if self.all_shown() { self.view.clone() } else { (0..hits.len() as u32).collect() };
         self.hits = order.iter().filter_map(|&i| hits[i as usize].take()).filter(|h| x.matches(&ix.item(&ix.entries[h.entry as usize]), &mut buf)).collect();
         drop(ix);
         self.picked.retain(|p| p != ext);
         self.pick(None);
-        self.view = if self.picked.is_empty() { (0..self.hits.len() as u32).collect() } else { vec![] };
+        self.view = if self.all_shown() { (0..self.hits.len() as u32).collect() } else { vec![] };
         self.resort();
     }
 
@@ -1397,6 +1377,14 @@ impl App {
     fn table(&mut self, ui: &mut egui::Ui) {
         if self.hits.is_empty() {
             self.empty(ui);
+            return;
+        }
+        self.place_bar(ui);
+        if self.rows() == 0 && self.sorting.is_none() {
+            ui.vertical_centered(|ui| {
+                ui.add_space(30.0);
+                ui.label(RichText::new(t("Kein Treffer dieses Typs in diesem Ordner", "No hits of this type in this folder")).heading());
+            });
             return;
         }
         let Some(sh) = self.hits_index.clone() else { return };
@@ -1941,8 +1929,8 @@ impl App {
             self.filter_open = false;
             self.top(ctx);
             self.status(ctx);
-            self.preview(ctx);
             self.types_bar(ctx);
+            self.preview(ctx);
             egui::CentralPanel::default().show(ctx, |ui| self.table(ui));
         }
         self.take_shot(ctx);
@@ -2311,7 +2299,7 @@ mod speed_tests {
         let drive = std::env::var("FINDCRAFT_DRIVE").unwrap_or("D:\\".into());
         let mut worst = Duration::ZERO;
         // What a user does while the search runs: nothing, type, sort, filter by type, stop and start again.
-        for (what, content, name) in [("watch", "test", ""), ("type", "test", ""), ("sort", "test", ""), ("types", "test", ""), ("restart", "test", ""), ("names", "", "e"), ("names+sort", "", "e")] {
+        for (what, content, name) in [("watch", "test", ""), ("type", "test", ""), ("sort", "test", ""), ("types", "test", ""), ("restart", "test", ""), ("names", "", "e"), ("names+sort", "", "e"), ("folders", "", "e")] {
             let mut app = App::new(&ctx, Start { folder: Some(drive.clone()), name: Some(name.into()), content: Some(content.into()), shot: Some(base.join("x.png")), help: false, ..Default::default() });
             app.set.skip_noise = true;
             app.shot = None; // no picture, only the timing
@@ -2338,6 +2326,13 @@ mod speed_tests {
                         "types" => {
                             app.picked = if k % 2 == 0 { vec![] } else { app.facets.iter().take(2).map(|f| f.0.clone()).collect() };
                             app.pick(Some(0));
+                            app.resort();
+                        }
+                        "folders" => {
+                            app.set.by_size = k % 4 > 1;
+                            app.folder = if k % 2 == 0 { None } else { app.tree.get(k % app.tree.len().max(1)).map(|n| n.path.clone()) };
+                            // The worst case: every folder is open.
+                            app.open = app.tree.iter().map(|n| (n.path.clone(), true)).collect();
                             app.resort();
                         }
                         "restart" if k % 4 == 0 => {
