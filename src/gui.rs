@@ -1065,7 +1065,7 @@ impl App {
                 }
                 ui.separator();
                 for (i, p) in palette::ALL.iter().enumerate() {
-                    let german = ["Graphit", "Messgerät", "Stahlblau", "Windows 11", "Monochrom", "Petrol"][i];
+                    let german = ["Graphit", "Messgerät", "Stahlblau", "Windows 11", "Monochrom", "Petrol", "Apple-Stil"][i];
                     ui.radio_value(&mut colors, i, t(german, p.name));
                 }
                 if before != (mode, colors) {

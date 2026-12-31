@@ -1,4 +1,5 @@
-//! Look: cards with rounded corners in one of six colour themes, light or dark.
+//! Look: cards with rounded corners in one of the colour themes, light or dark. The Apple
+//! style changes the shapes too: rounder, white controls with a fine edge, a round main button.
 use crate::palette::{self, Mode};
 use eframe::egui::{self, Color32, CornerRadius, Stroke};
 
@@ -46,7 +47,6 @@ mod colours {
     pub fn text() -> Color32 { rgb(palette::text()) }
     pub fn muted() -> Color32 { rgb(palette::muted()) }
     pub fn accent() -> Color32 { rgb(palette::accent()) }
-    pub fn on_accent() -> Color32 { rgb(palette::on_accent()) }
     /// Matches and folders.
     pub fn mark() -> Color32 { rgb(palette::amber()) }
     pub fn red() -> Color32 { rgb(palette::danger()) }
@@ -57,15 +57,26 @@ pub use colours::*;
 pub const H: f32 = 26.0;
 
 fn apply(ctx: &egui::Context) {
+    let apple = palette::is_apple();
     let mut v = if palette::is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = bg();
     v.window_fill = panel();
     v.extreme_bg_color = rgb(palette::input());
     v.faint_bg_color = card();
-    v.selection.bg_fill = accent().gamma_multiply(if palette::is_dark() { 0.32 } else { 0.18 });
-    v.selection.stroke = Stroke::new(1.0_f32, accent());
+    v.selection.bg_fill = accent().gamma_multiply(match (apple, palette::is_dark()) {
+        (true, true) | (false, false) => 0.18,
+        (true, false) => 0.1,
+        (false, true) => 0.32,
+    });
+    // The text on a chosen button has this colour too: a bit stronger where the accent is weak.
+    let chosen = match (apple, palette::is_dark()) {
+        (true, true) => mix(palette::accent(), 0xFF_FFFF, 0.35),
+        (true, false) => mix(palette::accent(), 0, 0.2),
+        _ => accent(),
+    };
+    v.selection.stroke = Stroke::new(1.0_f32, chosen);
     v.hyperlink_color = accent();
-    let r = CornerRadius::same(4);
+    let r = CornerRadius::same(if apple { 5 } else { 4 });
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.corner_radius = r;
     }
@@ -80,6 +91,16 @@ fn apply(ctx: &egui::Context) {
     v.widgets.active.bg_stroke = Stroke::new(1.0_f32, accent());
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.fg_stroke.color = text();
+    }
+    if apple {
+        let (rest, over) = if palette::is_dark() { (palette::surface2(), palette::line()) } else { (palette::surface(), palette::bg()) };
+        v.widgets.inactive.weak_bg_fill = rgb(rest);
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, border());
+        v.widgets.hovered.weak_bg_fill = rgb(over);
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, mix(palette::line(), palette::muted(), 0.5));
+        v.widgets.active.weak_bg_fill = rgb(over);
+        v.window_corner_radius = CornerRadius::same(12);
+        v.menu_corner_radius = CornerRadius::same(10);
     }
     v.widgets.open.weak_bg_fill = v.widgets.hovered.weak_bg_fill;
     v.widgets.open.bg_fill = v.widgets.hovered.bg_fill;
@@ -105,6 +126,9 @@ fn apply(ctx: &egui::Context) {
 pub fn primary_button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response {
     ui.add_enabled(
         enabled,
-        egui::Button::new(egui::RichText::new(text).strong().color(on_accent())).fill(accent()).min_size(egui::vec2(104.0, H)),
+        egui::Button::new(egui::RichText::new(text).strong().color(rgb(palette::on_accent_fill())))
+            .fill(rgb(palette::accent_fill()))
+            .corner_radius(if palette::is_apple() { H / 2.0 } else { 4.0 })
+            .min_size(egui::vec2(104.0, H)),
     )
 }
