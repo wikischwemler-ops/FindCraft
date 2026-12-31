@@ -1,0 +1,53 @@
+# Source of the version line in README.md and docs/versions.md.
+# One block per version, newest first: "version date", one or two short sentences,
+# then the changes: "+" new, "~" changed, "!" fixed.
+# After a change run: python tools/make_version_line.py
+
+0.2.8 2026-12-31
+Three more looks to choose, each light and dark.
++ One Dark Pro, GitHub and Islands
+
+0.2.7 2026-12-31
+Short ways for the mouse: the buttons stand close together on the left.
++ Expand and collapse all folders
++ A comma separates like a semicolon
+~ Ctrl+F goes to the text field
+~ Wider search fields
+! Pasted text with a line break
+
+0.2.6 2026-12-31
+Clear search fields, and the same arrangement in every theme.
+~ "Search in" on its own line
+~ Labels in front of their fields
+
+0.2.5 2026-12-31
+A folder tree shows where most of the hits are.
++ Folders in the side bar
+! Click on a search field in Arctic
+
+0.2.4 2026-12-31
+The flat look is called Arctic now and has its own arrangement.
++ Active filters as chips
+~ Flat look is now Arctic
+
+0.2.3 2026-12-31
+Light by default, dark on request, or like Windows.
++ Six colour themes
++ Flat look
+~ Light is the default
+
+0.2.2 2026-12-26
+AI programs can search with FindCraft.
++ MCP server
+
+0.2.1 2026-12-25
+The update check finds new versions.
+! Update check
+! Language of the setup
+
+0.2.0 2026-12-24
+The first version: very fast file search by name and by content.
++ Search while the window stays usable
++ Words, wildcards and regular expressions
++ Exclusions
++ Sorting by several columns
