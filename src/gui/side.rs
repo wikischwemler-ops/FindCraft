@@ -15,6 +15,7 @@ enum Click {
     Exclude(String),
     Folder(Option<String>),
     Open(usize, bool),
+    OpenAll(bool),
     Reveal(String),
     Copy(String),
     AllTypes,
@@ -107,6 +108,20 @@ fn title(ui: &mut egui::Ui, s: &str, tip: &str) {
     ui.add(egui::Label::new(if palette::is_arctic() { s.size(12.0).strong() } else { s }).truncate().selectable(false).sense(egui::Sense::hover())).on_hover_text(tip);
 }
 
+/// Title with its buttons right behind it. `room` is kept for them when the bar is narrow.
+fn heading(ui: &mut egui::Ui, room: f32, s: &str, tip: &str, buttons: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout([ui.available_width(), 24.0].into(), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_height(24.0);
+        ui.spacing_mut().button_padding.x = 7.0;
+        ui.scope(|ui| {
+            ui.set_max_width((ui.available_width() - room).max(20.0));
+            title(ui, s, tip);
+        });
+        ui.spacing_mut().item_spacing.x = 4.0;
+        buttons(ui);
+    });
+}
+
 impl App {
     /// Width at start and the limits of the side bar.
     pub(super) fn side_width(ctx: &egui::Context) -> (f32, std::ops::RangeInclusive<f32>) {
@@ -121,8 +136,13 @@ impl App {
 
     fn is_open(&self, i: usize) -> bool {
         let n = &self.tree[i];
-        // At first open where nearly all files are, so the first real branching is on screen.
-        n.next > i + 1 && self.open.get(&n.path).copied().unwrap_or(n.depth == 0 || n.share[0] >= 0.7)
+        let first = || match self.open_all {
+            // A single folder on top stays open, otherwise nothing but its name would be left.
+            Some(all) => all || (n.depth == 0 && n.next == self.tree.len() && i == 0),
+            // At first open where nearly all files are, so the first real branching is on screen.
+            None => n.depth == 0 || n.share[0] >= 0.7,
+        };
+        n.next > i + 1 && self.open.get(&n.path).copied().unwrap_or_else(first)
     }
 
     /// Lists the folders that are on screen, after the tree or an arrow changed.
@@ -151,18 +171,13 @@ impl App {
         let (count, bytes) = self.facets.iter().fold((0, 0), |s, f| (s.0 + f.1, s.1 + f.2));
         let value = |n: u64, b: u64| if by_size { shell::size(b) } else { num(n) };
         let share = |n: u64, b: u64| if by_size { b as f32 / bytes.max(1) as f32 } else { n as f32 / count.max(1) as f32 };
-        ui.allocate_ui_with_layout([ui.available_width(), 24.0].into(), Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.spacing_mut().button_padding.x = 7.0;
-            for (size, s, tip) in [(true, t("Größe", "Size"), t("Nach Größe vergleichen", "Compare by size")), (false, t("Anzahl", "Files"), t("Nach Anzahl der Treffer vergleichen", "Compare by number of hits"))] {
+        heading(ui, 100.0, t("Dateitypen", "File types"), t("Klick filtert, Strg+Klick wählt mehrere, Rechtsklick schließt aus", "Click filters, Ctrl+click picks several, right-click excludes"), |ui| {
+            for (size, s, tip) in [(false, t("Anzahl", "Files"), t("Nach Anzahl der Treffer vergleichen", "Compare by number of hits")), (true, t("Größe", "Size"), t("Nach Größe vergleichen", "Compare by size"))] {
                 if ui.add(egui::Button::new(s).selected(by_size == size)).on_hover_text(tip).clicked() && by_size != size {
                     self.set.by_size = size;
                     self.resort();
                 }
             }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                title(ui, t("Dateitypen", "File types"), t("Klick filtert, Strg+Klick wählt mehrere, Rechtsklick schließt aus", "Click filters, Ctrl+click picks several, right-click excludes"));
-            });
         });
         ui.add_space(2.0);
         let few = self.facets.len() > FEW + 1;
@@ -201,8 +216,16 @@ impl App {
             }
         }
         ui.add_space(14.0);
-        title(ui, t("Ordner", "Folders"), t("Klick zeigt nur die Treffer in diesem Ordner. Der Pfeil zeigt die Ordner darin.", "Click shows only the hits in this folder. The arrow shows the folders in it."));
-        ui.add_space(4.0);
+        // In a narrow bar the words would push the title out.
+        let words = ui.available_width() >= 230.0;
+        heading(ui, if words { 170.0 } else { 60.0 }, t("Ordner", "Folders"), t("Klick zeigt nur die Treffer in diesem Ordner. Der Pfeil zeigt die Ordner darin.", "Click shows only the hits in this folder. The arrow shows the folders in it."), |ui| {
+            for (open, s, sign, tip) in [(true, t("Aufklappen", "Expand"), "+", t("Alle Ordner aufklappen", "Expand all folders")), (false, t("Zuklappen", "Collapse"), "−", t("Alle Ordner zuklappen", "Collapse all folders"))] {
+                if ui.add(egui::Button::new(if words { s } else { sign })).on_hover_text(tip).clicked() {
+                    click = Some(Click::OpenAll(open));
+                }
+            }
+        });
+        ui.add_space(2.0);
         lines(ui, "folders", high, 1 + self.lines.len(), |ui, i| {
             let Some(i) = i.checked_sub(1) else {
                 let whole = self.tree.iter().filter(|n| n.depth == 0).fold((0, 0), |s, n| (s.0 + n.count, s.1 + n.size));
@@ -253,6 +276,11 @@ impl App {
             Some(Click::Folder(p)) => self.pick_folder(p),
             Some(Click::Open(i, open)) => {
                 self.open.insert(self.tree[i].path.clone(), open);
+                self.lay_out();
+            }
+            Some(Click::OpenAll(open)) => {
+                self.open.clear();
+                self.open_all = Some(open);
                 self.lay_out();
             }
             Some(Click::Reveal(p)) => shell::reveal(&p),
@@ -318,15 +346,92 @@ mod tests {
             let rows: Vec<_> = [("Text in files", "(enter text"), ("File / extension", "(enter: *.hex"), ("Exclude", "(leave out"), ("Search in", "(folder or drive")].map(|(l, f)| (at(l), at(f))).into();
             for (i, (label, field)) in rows.iter().enumerate() {
                 assert!(label.right() < field.left(), "{label:?} {field:?}");
-                assert!((field.left() - rows[0].1.left()).abs() < 2.0);
+                assert!(i == 3 || (field.left() - rows[0].1.left()).abs() < 2.0);
                 assert!(i == 0 || rows[i - 1].1.bottom() < field.top());
             }
-            let place = rows[3].1;
+            // So do the switches of the first two fields.
+            for (label, field) in &rows[..2] {
+                for s in ["Aa", "ab", ".*"] {
+                    assert!(texts.iter().any(|t| t.0 == s && t.1.left() > label.right() && t.1.right() < field.left() && (t.1.center().y - field.center().y).abs() < 6.0), "{s}");
+                }
+            }
+            // The drives stand between the label and the field; nothing is at the right edge any more.
+            let (label, place) = rows[3];
+            let mut left = label.right();
             for b in ["Folder …", "C:", "D:"] {
                 let r = at(b);
-                assert!(r.left() > place.right() && (r.center().y - place.center().y).abs() < 6.0 && r.right() < size[0], "{b} {r:?}");
+                assert!(r.left() > left && r.right() < place.left() && (r.center().y - place.center().y).abs() < 6.0, "{b} {r:?}");
+                left = r.right();
             }
+            let line = |names: &[&str]| {
+                let v: Vec<_> = names.iter().map(|s| at(s)).collect();
+                assert!(v.windows(2).all(|w| w[0].right() < w[1].left() && (w[0].center().y - w[1].center().y).abs() < 4.0), "{names:?} {v:?}");
+                v[0].center().y
+            };
+            let first = line(&["Files", "Kind", "History", "Menu", "?"]);
+            let second = line(&["Subfolders", "Names in ZIP", "Skip hidden", "Path", "Office/PDF", "Binary"]);
+            assert!(place.bottom() < first && (second - first - 32.0).abs() < 3.0, "{first} {second}");
         }
+    }
+
+    /// Marking with the mouse or Ctrl+A, copy, cut and paste work in all fields and leave the hits alone.
+    #[test]
+    fn fields_copy_and_paste() {
+        let ctx = egui::Context::default();
+        let mut app = App::new(&ctx, Start { shot: Some("x.png".into()), ..Default::default() });
+        app.set.roots.clear();
+        let mut time = 0.0;
+        // Returns the texts of the window and what goes to the clipboard.
+        let mut frame = |app: &mut App, events: Vec<egui::Event>, modifiers: egui::Modifiers| {
+            time += 0.4;
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0))), time: Some(time), events, modifiers, ..Default::default() };
+            let out = ctx.run(input, |ctx| {
+                app.keys(ctx);
+                app.top(ctx);
+                egui::CentralPanel::default().show(ctx, |ui| app.table(ui));
+            });
+            let texts: Vec<_> = out.shapes.iter().filter_map(|s| if let egui::Shape::Text(t) = &s.shape { Some((t.galley.text().to_string(), t.visual_bounding_rect())) } else { None }).collect();
+            let copied: Vec<_> = out.platform_output.commands.into_iter().filter_map(|c| if let egui::OutputCommand::CopyText(s) = c { Some(s) } else { None }).collect();
+            (texts, copied)
+        };
+        let none = egui::Modifiers::NONE;
+        let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: none };
+        frame(&mut app, vec![], none);
+        for (hint, which) in [("(enter text", 0), ("(enter: *.hex", 1), ("(leave out", 2), ("(folder or drive", 3)] {
+            let value = |app: &App| [&app.content, &app.name, &app.exclude, &app.set.roots][which].clone();
+            let (texts, _) = frame(&mut app, vec![], none);
+            let at = texts.iter().find(|t| t.0.starts_with(hint)).unwrap_or_else(|| panic!("{hint} is missing")).1;
+            let p = at.left_center() + egui::vec2(20.0, 0.0);
+            for e in [egui::Event::PointerMoved(p), button(p, true), button(p, false), egui::Event::Text("*.stl".into())] {
+                frame(&mut app, vec![e], none);
+            }
+            assert_eq!(value(&app), "*.stl");
+            // Everything with the keyboard.
+            let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+            frame(&mut app, vec![egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: ctrl }], ctrl);
+            assert_eq!(frame(&mut app, vec![egui::Event::Copy], ctrl).1, ["*.stl"], "{hint}: Ctrl+A, Ctrl+C");
+            // With the mouse from right to left past the edge.
+            let (texts, _) = frame(&mut app, vec![], none);
+            let r = texts.iter().find(|t| t.0 == "*.stl" && (t.1.center().y - p.y).abs() < 8.0).unwrap().1;
+            let (from, to) = (r.right_center() + egui::vec2(3.0, 0.0), r.left_center() - egui::vec2(30.0, 0.0));
+            for e in [egui::Event::PointerMoved(from), button(from, true), egui::Event::PointerMoved(to), button(to, false)] {
+                frame(&mut app, vec![e], none);
+            }
+            assert_eq!(frame(&mut app, vec![egui::Event::Copy], ctrl).1, ["*.stl"], "{hint}: mouse, Ctrl+C");
+            assert_eq!(frame(&mut app, vec![egui::Event::Cut], ctrl).1, ["*.stl"], "{hint}: Ctrl+X");
+            assert_eq!(value(&app), "");
+            // Copied lines often end with a line break; the field has only one line.
+            frame(&mut app, vec![egui::Event::Paste("*.step\n".into())], ctrl);
+            assert_eq!(value(&app), "*.step", "{hint}: Ctrl+V");
+            frame(&mut app, vec![], none);
+        }
+        // Ctrl+F goes to the text, pressed again to the name, with everything marked.
+        let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        for _ in 0..2 {
+            frame(&mut app, vec![egui::Event::Key { key: Key::F, physical_key: None, pressed: true, repeat: false, modifiers: ctrl }], ctrl);
+            frame(&mut app, vec![egui::Event::Text("new".into())], none);
+        }
+        assert_eq!((app.content.as_str(), app.name.as_str()), ("new", "new"));
     }
 
     /// Real files in a real window: bars, arrows, picking a folder and going back.
@@ -387,6 +492,16 @@ mod tests {
         assert!(find(&v, "deep").is_none() && app.folder.is_none());
         let v = settle(&mut app, click(arrow));
         assert_eq!(find(&v, "deep"), Some(deep));
+        // All at once: the single folder on top stays open. One opened by hand afterwards does too.
+        let v = settle(&mut app, click(find(&v, "Collapse").unwrap().center()));
+        assert!(find(&v, "deep").is_none() && find(&v, "many").is_some() && find(&v, "big").is_some());
+        let v = settle(&mut app, click(arrow));
+        assert!(find(&v, "deep").is_some());
+        let v = settle(&mut app, click(find(&v, "Collapse").unwrap().center()));
+        assert!(find(&v, "deep").is_none());
+        let v = settle(&mut app, click(find(&v, "Expand").unwrap().center()));
+        assert_eq!((app.lines.len(), find(&v, "deep")), (app.tree.len(), Some(deep)));
+        assert!(app.folder.is_none() && app.rows() == 37);
         // A click on the name shows only this folder, the table stays where it is.
         let head = |v: &[(String, egui::Rect)]| v.iter().find(|t| t.0.starts_with("Name")).unwrap().1.top();
         let before = head(&v);

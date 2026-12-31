@@ -3,7 +3,7 @@
 ; Build: tools\build_installer.bat
 
 #ifndef AppVersion
-  #define AppVersion "0.2.6"
+  #define AppVersion "0.2.7"
 #endif
 #define AppName "FindCraft"
 #define AppExe "findcraft.exe"

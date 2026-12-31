@@ -1,4 +1,4 @@
-# Specification of FindCraft (0.2.6)
+# Specification of FindCraft (0.2.7)
 
 Program `findcraft.exe`, command line `findc.exe`, MCP server `findcraft-mcp.exe`. Under another name replace them accordingly.
 In doubt the original files decide. Sizes are logical units (egui points), KB = 1024.
@@ -26,7 +26,7 @@ Dependencies exactly as in `Cargo.toml` and `Cargo.lock`. Release: `opt-level 3`
 - Entry: folder number u32, name (offset u32, length u16 in one common string), flags, size, time of change and creation in Unix seconds (0 = unknown).
 - Flags: DIR 1, CLOUD 2 (attributes 0x1000, 0x40000, 0x400000), HIDDEN 4 (hidden or system). Folders have size 0.
 - Folders pass on IN_NOISE (`.git node_modules target __pycache__ .venv .vs .gradle .pio $recycle.bin`) and IN_HIDDEN.
-- Roots: separated by `;`, quotes and `/` allowed, `D:` → `D:\`, nested ones are dropped, missing ones are an error.
+- Roots: separated by `;` or `,` (a folder that exists with the comma in its name stays whole), quotes and `/` allowed, `D:` → `D:\`, nested ones are dropped, missing ones are an error.
 - Links and junctions are listed but not entered. Unreadable folders are counted (`denied`).
 - Copy in `%LOCALAPPDATA%\FindCraft\index.bin`, mark `FCIDX\0\0\x02`, little-endian; temporary file and rename; only complete scans with subfolders.
 - An index counts as fresh for 60 s. Later, name searches answer at once from the old one and repeat hidden with the new one; content searches always scan again.
@@ -70,21 +70,21 @@ Finished index: steps of 200,000 in parallel. Growing index: steps of 5,000 in t
 From top to bottom:
 
 1. *Update bar* (only when needed): "New version available: x", "Install now", "What is new?", "Later"; then progress.
-2. *Text in files*: switches `Aa` `ab` `.*` inside the field, beside it "Office/PDF" (on) and "Binary" (off). Has the focus at start.
-3. *File / extension*: the same switches, beside it "Path" and "?".
+2. *Text in files*: switches `Aa` `ab` `.*` (28 wide) between label and field. Has the focus at start.
+3. *File / extension*: the same switches.
 4. *Exclude*.
-5. *Search in*: "Folder …", one button per drive (fixed and removable), "All" from two drives on.
-6. "Search" (104 wide, "Stop" during a search), All/Files/Folders, drop-downs Kind, Modified, Size (the last two with an own range), extension field 150 wide, "Menu" on the right.
-7. Check boxes Subfolders (on), Names in ZIP archives, Skip hidden, Skip .git, target …; "Clear filters" only with an active filter; "History" on the right.
+5. *Search in*: between label and field "Folder …", one button per drive (fixed and removable), "All" from two drives on.
+6. "Search" (104 wide, "Stop" during a search), All/Files/Folders, drop-downs Kind, Modified, Size (the last two with an own range), extension field 150 wide, "History", "Menu", "?".
+7. Check boxes Subfolders (on), Names in ZIP archives, Skip hidden, Skip .git, target …, Path, Office/PDF (on), Binary (off) – the last two start a content search again at once; "Clear filters" only with an active filter.
 
-The arrangement is the same in all themes. The labels stand in front of the fields, never inside them, so that it is clear where typing starts. Labels are 104 wide, all fields end at the same place. Tooltips everywhere. Texts are `t(german, english)` in the code; English is the default.
+The arrangement is the same in all themes. The labels stand in front of the fields, never inside them, so that it is clear where typing starts. Labels are 104 wide, all fields end at the right edge. **Short ways:** all buttons stand on the left, close together, none at the right edge; also "Open", "Show in Explorer", "Copy", × before the path in the preview and the buttons behind the titles of the side bar; lines 6 and 7 wrap only if the window is too narrow, so list and preview keep their size. Marked text in a field has 45 % accent. Pasted line breaks become a space, in *Exclude* and *Search in* "; ". Tooltips everywhere. Texts are `t(german, english)` in the code; English is the default.
 
 **Behaviour:** names are searched live 120 ms after the last input; content starts with Enter or "Search". Enter adds to the history (15 entries, saved ones separately).
 **Side bar** (`src/gui/side.rs`, 340 wide at start, from 130 up to 32 % of the window, over the full height left of the preview): *File types* and *Folders*, lines 22 high, in one scroll area; only visible lines are drawn.
   A line is number, then name, over a bar of full height (`theme::bar()`: the panel colour with 28 % accent in the dark, 20 % in the light mode; a test checks the contrast in all themes). No thin bars, no yellow bars. The chosen line has a frame in the accent colour.
   "Files" and "Size" at the top choose what numbers, bars and order compare (saved as `by_size`).
   *File types:* "All types", then the first 5 and "Show all n types" (more than 6 types). The bar is the share of all hits. Click filters, Ctrl+click several, right-click excludes.
-  *Folders:* "All folders", then a tree of the folders with hits of the picked types. Numbers include the folders below; the bar is the share of the folder above. Folders without own hits and with a single folder in them share its line; if that is too long its middle is left out (first folder, "…", last ones), because the first one tells it from its neighbours. At first the top and every folder with 70 % of the hits of the one above are open; what is opened or closed by hand stays so. The arrow (or left/right on the focused line) opens, a click elsewhere shows only the hits in this folder and below. Right-click: Show in Explorer, Copy path. Tooltip: whole path, hits, size, percent.
+  *Folders:* "All folders", then a tree of the folders with hits of the picked types. Numbers include the folders below; the bar is the share of the folder above. Folders without own hits and with a single folder in them share its line; if that is too long its middle is left out (first folder, "…", last ones), because the first one tells it from its neighbours. At first the top and every folder with 70 % of the hits of the one above are open; what is opened or closed by hand stays so. "Expand" and "Collapse" beside the title do it for all folders, also for those a running search still finds ("+" and "−" below 230 wide); a single folder on top stays open. The arrow (or left/right on the focused line) opens, a click elsewhere shows only the hits in this folder and below. Right-click: Show in Explorer, Copy path. Tooltip: whole path, hits, size, percent.
   The tree is made by the sort thread (`sort.rs`), never by the window.
 **Line above the table**, always there: "All folders", or "Only in <path>" with "Show all". A new search shows all folders again. Type and folder together without a hit: "No hits of this type in this folder".
 **Table:** number 52 (above 99,999 rows 78), name 30 % resizable, type 74, folder the rest or as dragged, matches 96 (only for content or ZIP), size 85, modified 130; row 22, header 26. The yellow folder icon behind the name shows the file selected in Explorer.
@@ -93,11 +93,11 @@ The arrangement is the same in all themes. The labels stand in front of the fiel
 **Selection:** click, Ctrl, Shift, Ctrl+A. Right-click on a selected row is for all selected.
 **Context menu:** Open, Show in Explorer, Copy (Ctrl+C), Copy filename, Copy paths only, Copy as table (Excel), Copy matching lines, Select all, Exclude .ext.
   Ctrl+C puts CF_HDROP and CF_UNICODETEXT on the clipboard. The table has tabs and a header.
-**Preview:** 28 % of the height, from 50 up to 60 % of the window, grip 54×4 on top. Path left; Open, Show in Explorer, Copy, × right. Without matches the start of the file, or "No text preview."; more matches: "There are more matches."
+**Preview:** 28 % of the height, from 50 up to 60 % of the window, grip 54×4 on top. Open, Show in Explorer, Copy, ×, then the path. Without matches the start of the file, or "No text preview."; more matches: "There are more matches."
 **Empty table:** start page "Find files by content or by name" with five clickable examples; "Searching …" with a counter; "Nothing found" with fitting reasons and "Clear filters".
 **Status bar:** hits (filtered "x of y hits"), selected, time, files read and amount, skipped ones with reason; on the right the entries of the index with its state.
 **Menu:** Read again (F5), Save list … (UTF-8 with BOM), Deutsch, Appearance (Light, Dark, Like Windows; the six themes and the Arctic theme), Check for updates at start (on), Check for updates now, version.
-**Keys:** Enter, Esc, F1, F5, arrows, Page Up/Down (20 rows), Home, End, with Shift extend, Ctrl+A, Ctrl+C, Alt+C/W/R. Dropping a folder or file on the window sets "Search in".
+**Keys:** Enter, Esc, F1, F5, Ctrl+F (text field, again: name field, everything marked), arrows, Page Up/Down (20 rows), Home, End, with Shift extend, Ctrl+A, Ctrl+C, Alt+C/W/R. Dropping a folder or file on the window sets "Search in".
 **Numbers:** English `1,234` and `2026-12-24 18:00`, German `1.234` and `24.12.2026 18:00`. Sizes B, KB, MB with one decimal, GB with two.
 
 **Settings:** `%APPDATA%\FindCraft\settings.json`; folder at the first start `%USERPROFILE%`. Missing fields take the default.

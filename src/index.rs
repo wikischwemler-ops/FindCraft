@@ -178,10 +178,27 @@ pub fn in_scope(path: &str, scope: &[String]) -> bool {
     })
 }
 
+/// Splits at ";" and ",". Folder names can contain a comma: what exists as a whole stays whole.
+fn split_roots(text: &str) -> Vec<String> {
+    let exists = |s: &str| std::path::Path::new(s.trim().trim_matches('"')).is_dir();
+    let mut out = vec![];
+    for part in text.split(';') {
+        let p: Vec<&str> = part.split(',').collect();
+        let mut i = 0;
+        while i < p.len() {
+            // The longest one first; more than a few commas in one name are not expected.
+            let to = (i + 2..=p.len().min(i + 6)).rev().find(|&to| exists(&p[i..to].join(","))).unwrap_or(i + 1);
+            out.push(p[i..to].join(","));
+            i = to;
+        }
+    }
+    out
+}
+
 /// "D:; C:\Users" → checked, absolute folders without nested duplicates.
 pub fn parse_roots(text: &str) -> Result<Vec<String>, String> {
     let mut v: Vec<String> = Vec::new();
-    for part in text.split(';') {
+    for part in split_roots(text) {
         let p = part.trim().trim_matches('"').replace('/', "\\");
         if p.is_empty() {
             continue;

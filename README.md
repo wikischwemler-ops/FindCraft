@@ -28,12 +28,12 @@ At start FindCraft asks GitHub for a new version and offers to install it. You c
 ## Features
 
 - **Text in files**: plain text or regex, start with Enter. Reads text files (UTF-8, UTF-16, old Windows encoding) as well as Word, Excel, PowerPoint, OpenDocument, EPUB and PDF. Binary files only on request.
-- **File / extension**: several words, wildcards (`*.hex;*.bin`), `OR`, `NOT`, brackets or regex (`^fw_\d+\.(hex|bin)$`). Hits appear while you type.
+- **File / extension**: several words, wildcards (`*.hex;*.bin` or `*.hex, *.bin`), `OR`, `NOT`, brackets or regex (`^fw_\d+\.(hex|bin)$`). Hits appear while you type.
 - **Filters** as in the Explorer search: kind, date modified, size, extension, with or without subfolders, hidden files, names in ZIP archives.
 - **Exclude**: leave out files, extensions and folders, e.g. `*.log; map; package-lock.json; build\`. Also applies to the text search. Quicker: right-click a file type or a hit.
-- **Switches as in VS Code** inside the field: `Aa` match case (Alt+C), `ab` whole word (Alt+W), `.*` regular expression (Alt+R). An invalid expression is shown in red at once.
+- **Switches as in VS Code** in front of the field: `Aa` match case (Alt+C), `ab` whole word (Alt+W), `.*` regular expression (Alt+R). An invalid expression is shown in red at once.
 - **History** of recent searches, and saved searches.
-- **See where the files are**: the side bar shows file types and folders with a bar for their share of the hits. "Files" compares numbers, "Size" compares sizes. A click on a folder shows only the hits in it and below, the arrow opens it, "Show all" goes back.
+- **See where the files are**: the side bar shows file types and folders with a bar for their share of the hits. "Files" compares numbers, "Size" compares sizes. A click on a folder shows only the hits in it and below, the arrow opens it, "Show all" goes back. "Expand" and "Collapse" open or close all folders.
 - **File types** can be combined with a folder; Ctrl+click selects several.
 - **Sorting** by any column, with Ctrl+click or the arrow by several at once; `#` resets. Content searches start with the most matches, name searches with the name.
 - **Hit list** with numbers; select several with Ctrl, Shift or Ctrl+A. Ctrl+C copies the files (paste in Explorer) and their paths (paste in text). Right-click copies a table for Excel, the file names or only the matching lines.
@@ -43,7 +43,7 @@ At start FindCraft asks GitHub for a new version and offers to install it. You c
 - **Light and dark** in six colour themes: Menu → Appearance. "Like Windows" follows the setting of Windows. The program starts light. **Arctic** in the same menu has a larger font and higher rows.
 - User interface in English, German available in the menu.
 
-Keys: Enter searches or opens, arrows, Page Up/Down, Home and End select, F1 opens the help, F5 reads the folders again, Esc stops.
+Keys: Enter searches or opens, arrows, Page Up/Down, Home and End select, Ctrl+F goes to the text field and from there to the name field, F1 opens the help, F5 reads the folders again, Esc stops.
 
 ## Search terms
 

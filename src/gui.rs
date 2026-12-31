@@ -59,8 +59,6 @@ struct App {
     date: String,
     group: String,
     exclude: String,
-    /// Width of the widest group of buttons right of the search fields.
-    right: f32,
     /// Current width of the name column.
     name_width: f32,
     flat: bool,
@@ -79,6 +77,8 @@ struct App {
     tree: Vec<sort::Node>,
     lines: Vec<usize>,
     open: HashMap<String, bool>,
+    /// "Expand" (true) or "Collapse" was used: holds for all folders not opened or closed by hand since.
+    open_all: Option<bool>,
     /// The side bar lists all file types, not only the first ones.
     all_types: bool,
     /// Rows of the table: positions in `hits`, which itself is never reordered.
@@ -127,6 +127,8 @@ struct App {
     shot: Option<std::path::PathBuf>,
     shot_at: Option<Instant>,
     focus: bool,
+    /// Ctrl+F was pressed.
+    jump: bool,
 }
 
 pub fn run(start: Start) -> eframe::Result {
@@ -226,7 +228,6 @@ impl App {
             date: String::new(),
             group: String::new(),
             exclude: String::new(),
-            right: 0.0,
             name_width: 0.0,
             flat: false,
             help: start.help,
@@ -238,6 +239,7 @@ impl App {
             tree: vec![],
             lines: vec![],
             open: HashMap::new(),
+            open_all: None,
             all_types: false,
             view: vec![],
             drives: shell::drives(),
@@ -272,6 +274,7 @@ impl App {
             shot: start.shot,
             shot_at: None,
             focus: true,
+            jump: false,
             saved,
             set,
         };
@@ -714,84 +717,74 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(s).color(crate::theme::text())).selectable(false).sense(egui::Sense::hover())).on_hover_text(tip);
                 });
             };
-            let mut right = 0.0;
+            let mut next = false;
             let bad = self.regex_errors();
             let word = t("Nur ganze Wörter (Alt+W)", "Match whole word (Alt+W)");
             let case = t("Groß-/Kleinschreibung beachten (Alt+C)", "Match case (Alt+C)");
             let regex = t("Regulären Ausdruck verwenden (Alt+R)", "Use regular expression (Alt+R)");
-            let last = self.right;
             row(ui, |ui| {
                 let tip = t("Text, der in den Dateien stehen soll. Leer lassen, um nur nach Namen zu suchen. Start mit Enter.", "Text that the files must contain. Leave empty to search by name only. Press Enter to start.");
                 label(ui, t("Text in Dateien", "Text in files"), tip);
                 let hint = if self.set.content_regex { r"(regular expression, e.g. TODO|FIXME  or  \buart_\w+\()" } else { t("(Text eingeben, z. B. TODO, dann Enter)", "(enter text, e.g. TODO, then press Enter)") };
-                field(ui, &mut right, last, self, |ui, a| {
-                    let o = &mut a.set;
-                    let (r, hit) = search_box(ui, "content", &mut a.content, hint, tip, bad[0].as_deref(), [(&mut o.content_case, "Aa", case, Key::C), (&mut o.content_word, "ab", word, Key::W), (&mut o.content_regex, ".*", regex, Key::R)]);
-                    if std::mem::take(&mut a.focus) {
-                        r.request_focus();
-                    }
-                    now |= entered(ui, &r) || (hit && !a.content.is_empty());
-                }, |ui, a| {
-                    let mut docs = !a.set.no_docs;
-                    toggle(ui, &mut docs, "Office/PDF", t("Text in Word-, Excel-, PowerPoint-, OpenDocument- und PDF-Dateien lesen", "Read the text of Word, Excel, PowerPoint, OpenDocument and PDF files"));
-                    a.set.no_docs = !docs;
-                    toggle(ui, &mut a.set.binary, t("Binär", "Binary"), t("Auch Binärdateien durchsuchen (langsamer)", "Also search binary files (slower)"));
-                });
+                let o = &mut self.set;
+                let (r, hit) = search_box(ui, "content", &mut self.content, hint, tip, bad[0].as_deref(), [(&mut o.content_case, "Aa", case, Key::C), (&mut o.content_word, "ab", word, Key::W), (&mut o.content_regex, ".*", regex, Key::R)]);
+                if std::mem::take(&mut self.focus) {
+                    r.request_focus();
+                }
+                // Ctrl+F: this field, and from here the next one.
+                let jump = std::mem::take(&mut self.jump);
+                next = jump && r.has_focus();
+                if jump && !next {
+                    jump_to(ctx, &r, &self.content);
+                }
+                now |= entered(ui, &r) || (hit && !self.content.is_empty());
             });
             row(ui, |ui| {
                 let tip = t("Teil des Namens, Platzhalter oder Suchbegriffe. Leer lassen für alle Dateien. F1 erklärt alle Möglichkeiten.", "Part of the name, wildcards or search terms. Leave empty for all files. F1 explains everything.");
                 label(ui, t("Datei / Endung", "File / extension"), tip);
                 let hint = if self.set.name_regex { r"(regular expression, e.g. ^fw_\d+\.(hex|bin)$)" } else { t("(eingeben: *.hex  oder  bericht  oder  *.jpg größe:>5MB)", "(enter: *.hex  or  report  or  *.jpg size:>5MB)") };
-                field(ui, &mut right, last, &mut (&mut *self, &mut soon), |ui, (a, soon)| {
-                    let o = &mut a.set;
-                    let (r, hit) = search_box(ui, "name", &mut a.name, hint, tip, bad[1].as_deref(), [(&mut o.name_case, "Aa", case, Key::C), (&mut o.name_word, "ab", word, Key::W), (&mut o.name_regex, ".*", regex, Key::R)]);
-                    **soon |= r.changed() || hit;
-                    now |= entered(ui, &r);
-                }, |ui, (a, soon)| {
-                    **soon |= toggle(ui, &mut a.set.full_path, t("Pfad", "Path"), t("Auch im Ordnerpfad suchen, nicht nur im Namen", "Search in the folder path too, not only in the name"));
-                    if ui.add(egui::Button::new("?").min_size([H, H].into())).on_hover_text(t("Suchbegriffe und Tasten erklären (F1)", "Explain search terms and keys (F1)")).clicked() {
-                        a.help = !a.help;
-                    }
-                });
+                let o = &mut self.set;
+                let (r, hit) = search_box(ui, "name", &mut self.name, hint, tip, bad[1].as_deref(), [(&mut o.name_case, "Aa", case, Key::C), (&mut o.name_word, "ab", word, Key::W), (&mut o.name_regex, ".*", regex, Key::R)]);
+                if next {
+                    jump_to(ctx, &r, &self.name);
+                }
+                soon |= r.changed() || hit;
+                now |= entered(ui, &r);
             });
             row(ui, |ui| {
                 let tip = t(
-                    "Diese Dateien weglassen, mit ; getrennt: Endung (log), Name (package-lock.json), Muster (*.min.js) oder Ordner (build\\). Gilt auch für die Textsuche.",
-                    "Leave these files out, separated by ; – extension (log), name (package-lock.json), pattern (*.min.js) or folder (build\\). Also applies to the text search.",
+                    "Diese Dateien weglassen, mit ; oder , getrennt: Endung (log), Name (package-lock.json), Muster (*.min.js) oder Ordner (build\\). Gilt auch für die Textsuche.",
+                    "Leave these files out, separated by ; or , – extension (log), name (package-lock.json), pattern (*.min.js) or folder (build\\). Also applies to the text search.",
                 );
                 label(ui, t("Ausschließen", "Exclude"), tip);
-                field(ui, &mut right, last, self, |ui, a| {
-                    let (r, _) = search_box(ui, "exclude", &mut a.exclude, t("(weglassen: *.log; map; package-lock.json; build\\)", "(leave out: *.log; map; package-lock.json; build\\)"), tip, None, []);
-                    soon |= r.changed();
-                    now |= entered(ui, &r);
-                }, |_, _| {});
+                ui.add_space(SWITCHES); // starts where the fields above start
+                let (r, _) = search_box(ui, "exclude", &mut self.exclude, t("(weglassen: *.log; map; package-lock.json; build\\)", "(leave out: *.log; map; package-lock.json; build\\)"), tip, None, []);
+                soon |= r.changed();
+                now |= entered(ui, &r);
             });
             row(ui, |ui| {
-                let tip = t("Ordner oder Laufwerke, mehrere mit ; trennen. Ein Ordner lässt sich auch ins Fenster ziehen.", "Folders or drives, separate several with ; – you can also drop a folder on the window.");
+                let tip = t("Ordner oder Laufwerke, mehrere mit ; oder , trennen. Ein Ordner lässt sich auch ins Fenster ziehen.", "Folders or drives, separate several with ; or , – you can also drop a folder on the window.");
                 label(ui, t("Suchen in", "Search in"), tip);
-                field(ui, &mut right, last, &mut (&mut *self, &mut now), |ui, (a, now)| {
-                    let (r, _) = search_box(ui, "roots", &mut a.set.roots, t("(Ordner oder Laufwerk, z. B. D:\\projekte)", "(folder or drive, e.g. D:\\projects)"), tip, None, []);
-                    **now |= entered(ui, &r);
-                }, |ui, (a, now)| {
-                    if ui.add(egui::Button::new(t("Ordner …", "Folder …")).min_size([40.0, H].into())).on_hover_text(t("Ordner auswählen", "Choose a folder")).clicked() {
-                        if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                            a.set.roots = p.to_string_lossy().into_owned();
-                            **now = true;
-                        }
+                if ui.add(egui::Button::new(t("Ordner …", "Folder …")).min_size([40.0, H].into())).on_hover_text(t("Ordner auswählen", "Choose a folder")).clicked() {
+                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                        self.set.roots = p.to_string_lossy().into_owned();
+                        now = true;
                     }
-                    for d in a.drives.clone() {
-                        if ui.add(egui::Button::new(&d[..2]).min_size([32.0, H].into())).on_hover_text(format!("{} {}", t("Ganzes Laufwerk durchsuchen:", "Search the whole drive"), &d[..2])).clicked() {
-                            a.set.roots = d;
-                            **now = true;
-                        }
+                }
+                for d in self.drives.clone() {
+                    if ui.add(egui::Button::new(&d[..2]).min_size([32.0, H].into())).on_hover_text(format!("{} {}", t("Ganzes Laufwerk durchsuchen:", "Search the whole drive"), &d[..2])).clicked() {
+                        self.set.roots = d;
+                        now = true;
                     }
-                    if a.drives.len() > 1 && ui.add(egui::Button::new(t("Alle", "All")).min_size([32.0, H].into())).on_hover_text(t("Alle Laufwerke durchsuchen", "Search all drives")).clicked() {
-                        a.set.roots = a.drives.join("; ");
-                        **now = true;
-                    }
-                });
+                }
+                if self.drives.len() > 1 && ui.add(egui::Button::new(t("Alle", "All")).min_size([32.0, H].into())).on_hover_text(t("Alle Laufwerke durchsuchen", "Search all drives")).clicked() {
+                    self.set.roots = self.drives.join("; ");
+                    now = true;
+                }
+                let (r, _) = search_box(ui, "roots", &mut self.set.roots, t("(Ordner oder Laufwerk, z. B. D:\\projekte)", "(folder or drive, e.g. D:\\projects)"), tip, None, []);
+                now |= entered(ui, &r);
             });
-            row(ui, |ui| {
+            wrapped(ui, |ui| {
                 let busy = self.searching();
                 if busy {
                     if ui.add(egui::Button::new(t("Stopp", "Stop")).min_size([104.0, H].into())).on_hover_text(t("Suche anhalten (Esc)", "Stop the search (Esc)")).clicked() {
@@ -810,29 +803,32 @@ impl App {
                 soon |= self.filters(ui);
                 let r = ui
                     .add_sized([150.0, H], egui::TextEdit::singleline(&mut self.types).hint_text(t("(Endungen: c;h)", "(extensions: c;h)")).vertical_align(Align::Center).margin(egui::Margin::symmetric(8, 3)))
-                    .on_hover_text(t("Nur diese Dateiendungen, mit ; getrennt, z. B. c;h;hex", "Only these file extensions, separated by ; – e.g. c;h;hex"));
+                    .on_hover_text(t("Nur diese Dateiendungen, mit ; oder , getrennt, z. B. c;h;hex", "Only these file extensions, separated by ; or , – e.g. c;h;hex"));
                 soon |= r.changed();
                 now |= entered(ui, &r);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    self.menu(ui, &mut now);
-                });
+                self.history(ui, &mut now);
+                self.menu(ui, &mut now);
+                if ui.add(egui::Button::new("?").min_size([H, H].into())).on_hover_text(t("Suchbegriffe und Tasten erklären (F1)", "Explain search terms and keys (F1)")).clicked() {
+                    self.help = !self.help;
+                }
             });
-            row(ui, |ui| {
+            wrapped(ui, |ui| {
                 let mut sub = !self.flat;
                 soon |= ui.checkbox(&mut sub, t("Unterordner", "Subfolders")).on_hover_text(t("Auch in allen Unterordnern suchen", "Search in all subfolders too")).changed();
                 self.flat = !sub;
                 soon |= ui.checkbox(&mut self.set.in_zip, t("Namen in ZIP-Archiven", "Names in ZIP archives")).on_hover_text(t("Auch Dateinamen innerhalb von ZIP-Dateien finden", "Also find filenames inside ZIP files")).changed();
                 soon |= ui.checkbox(&mut self.set.hide_hidden, t("Ohne versteckte", "Skip hidden")).on_hover_text(t("Versteckte Dateien und Systemdateien auslassen", "Leave out hidden and system files")).changed();
                 soon |= ui.checkbox(&mut self.set.skip_noise, t("Ohne .git, target …", "Skip .git, target …")).on_hover_text(".git, node_modules, target, __pycache__, .venv, .vs, .gradle, .pio, $Recycle.Bin").changed();
+                soon |= ui.checkbox(&mut self.set.full_path, t("Pfad", "Path")).on_hover_text(t("Auch im Ordnerpfad suchen, nicht nur im Namen", "Search in the folder path too, not only in the name")).changed();
+                let mut docs = !self.set.no_docs;
+                let mut other = ui.checkbox(&mut docs, "Office/PDF").on_hover_text(t("Text in Word-, Excel-, PowerPoint-, OpenDocument- und PDF-Dateien lesen", "Read the text of Word, Excel, PowerPoint, OpenDocument and PDF files")).changed();
+                self.set.no_docs = !docs;
+                other |= ui.checkbox(&mut self.set.binary, t("Binär", "Binary")).on_hover_text(t("Auch Binärdateien durchsuchen (langsamer)", "Also search binary files (slower)")).changed();
+                now |= other && !self.content.is_empty();
                 if self.filtered() && ui.button(t("Filter löschen", "Clear filters")).on_hover_text(t("Alle Filter zurücksetzen", "Reset all filters")).clicked() {
                     self.clear_filters();
                 }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.history(ui, &mut now));
             });
-            if (right - self.right).abs() > 0.5 {
-                self.right = right;
-                ctx.request_repaint();
-            }
             if let Some(e) = bad.iter().flatten().next() {
                 ui.label(RichText::new(format!("{} {e}", t("Ungültiger regulärer Ausdruck:", "Invalid regular expression:"))).color(red()));
             } else if let Some(e) = &self.error {
@@ -1034,6 +1030,7 @@ impl App {
         ];
         let keys = [
             ("Enter", "Enter", "Suche starten; in der Liste: Datei öffnen", "start the search; in the list: open the file"),
+            ("Strg+F", "Ctrl+F", "zum Text, noch einmal: zum Namen", "to the text, again: to the name"),
             ("Esc", "Esc", "Suche anhalten", "stop the search"),
             ("F5", "F5", "Ordner neu einlesen und suchen", "read the folders again and search"),
             ("Alt+C / Alt+W / Alt+R", "Alt+C / Alt+W / Alt+R", "Schreibweise, ganzes Wort, regulärer Ausdruck", "match case, whole word, regular expression"),
@@ -1046,7 +1043,7 @@ impl App {
             egui::ScrollArea::vertical().max_height((ctx.screen_rect().height() - 110.0).max(120.0)).min_scrolled_height((ctx.screen_rect().height() - 110.0).max(120.0)).show(ui, |ui| {
                 let parts: [(&str, &str, &[(&str, &str, &str, &str)]); 3] = [
                     (t("Datei / Endung: Suchbegriffe", "File / extension: search terms"), t("Alles lässt sich kombinieren, auch mit Klammern. Deutsche und englische Wörter gelten immer.", "Everything can be combined, also with brackets. German and English words always work."), &rows),
-                    (t("Text in Dateien: reguläre Ausdrücke", "Text in files: regular expressions"), t("Mit dem Schalter .* im Feld einschalten. Ohne ihn wird der Text genau so gesucht, wie er dasteht.", "Turn on with the switch .* in the field. Without it the text is searched exactly as written."), &regex),
+                    (t("Text in Dateien: reguläre Ausdrücke", "Text in files: regular expressions"), t("Mit dem Schalter .* vor dem Feld einschalten. Ohne ihn wird der Text genau so gesucht, wie er dasteht.", "Turn on with the switch .* in front of the field. Without it the text is searched exactly as written."), &regex),
                     (t("Tasten", "Keys"), "", &keys),
                 ];
                 for (title, note, list) in parts {
@@ -1234,7 +1231,7 @@ impl App {
     /// Adds a file type to the excluded ones and removes its hits.
     fn leave_out(&mut self, ctx: &egui::Context, ext: &str) {
         let add = format!("*.{ext}");
-        let old = self.exclude.trim().trim_end_matches(';').trim_end().to_string();
+        let old = self.exclude.trim().trim_end_matches([';', ',']).trim_end().to_string();
         self.exclude = if old.is_empty() { add.clone() } else { format!("{old}; {add}") };
         let ready = self.reads && !self.searching() && self.quiet.is_none();
         let (true, Some(sh), Some(x)) = (ready, self.hits_index.clone(), expr::exclude(&add)) else {
@@ -1707,22 +1704,20 @@ impl App {
         let start = if self.set.preview_height > 0.0 { self.set.preview_height } else { h * 0.28 };
         let edge = preview_panel(ctx, start, h, |ui| {
             self::row(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let tip = t("Vorschau schließen. Doppelklick auf einen Treffer öffnet sie wieder.", "Close the preview. Double-click a hit to open it again.");
-                    if ui.add(egui::Button::new(RichText::new("×").size(16.0)).min_size([H, H].into())).on_hover_text(tip).clicked() {
-                        close = true;
+                for (i, s, tip) in [
+                    (0, t("Öffnen", "Open"), t("Mit dem Standardprogramm öffnen (Enter oder Doppelklick bei offener Vorschau)", "Open with the default program (Enter, or double-click while the preview is open)")),
+                    (1, t("Im Explorer zeigen", "Show in Explorer"), t("Öffnet den Ordner und markiert die Datei", "Opens the folder and selects the file")),
+                    (2, t("Kopieren", "Copy"), t("Kopiert die markierten Dateien: im Explorer einfügen oder als Pfad in einen Text (Strg+C)", "Copies the selected files: paste them in Explorer, or as paths into a text (Ctrl+C)")),
+                ] {
+                    if ui.button(s).on_hover_text(tip).clicked() {
+                        act = Some(i);
                     }
-                    for (i, s, tip) in [
-                        (2, t("Kopieren", "Copy"), t("Kopiert die markierten Dateien: im Explorer einfügen oder als Pfad in einen Text (Strg+C)", "Copies the selected files: paste them in Explorer, or as paths into a text (Ctrl+C)")),
-                        (1, t("Im Explorer zeigen", "Show in Explorer"), t("Öffnet den Ordner und markiert die Datei", "Opens the folder and selects the file")),
-                        (0, t("Öffnen", "Open"), t("Mit dem Standardprogramm öffnen (Enter oder Doppelklick bei offener Vorschau)", "Open with the default program (Enter, or double-click while the preview is open)")),
-                    ] {
-                        if ui.button(s).on_hover_text(tip).clicked() {
-                            act = Some(i);
-                        }
-                    }
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(egui::Label::new(RichText::new(&path).monospace().color(crate::theme::text())).truncate()));
-                });
+                }
+                let tip = t("Vorschau schließen. Doppelklick auf einen Treffer öffnet sie wieder.", "Close the preview. Double-click a hit to open it again.");
+                if ui.add(egui::Button::new(RichText::new("×").size(16.0)).min_size([H, H].into())).on_hover_text(tip).clicked() {
+                    close = true;
+                }
+                ui.add(egui::Label::new(RichText::new(&path).monospace().color(crate::theme::text())).truncate());
             });
             if ui.available_height() < 24.0 {
                 return; // pulled down to the title line
@@ -1771,6 +1766,7 @@ impl App {
         if ctx.input(|i| i.key_pressed(Key::F1)) {
             self.help = !self.help;
         }
+        self.jump |= ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::F));
         if f5 {
             self.typed = None;
             self.index = None;
@@ -1915,39 +1911,64 @@ fn also(order: &[(Col, bool)], c: Col, down: bool) -> Vec<(Col, bool)> {
     v
 }
 
-/// A search field followed by its buttons. All fields end at the same place, left of the widest
-/// group of buttons (`last` = its width in the frame before).
-fn field<S>(ui: &mut egui::Ui, widest: &mut f32, last: f32, state: &mut S, edit: impl FnOnce(&mut egui::Ui, &mut S), buttons: impl FnOnce(&mut egui::Ui, &mut S)) {
-    let w = (ui.available_width() - last).max(120.0);
-    ui.allocate_ui_with_layout([w, H].into(), Layout::left_to_right(Align::Center), |ui| edit(ui, state));
-    let start = ui.cursor().left();
-    buttons(ui, state);
-    *widest = widest.max(ui.cursor().left() - start);
-}
-
 fn row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.allocate_ui_with_layout([ui.available_width(), H].into(), Layout::left_to_right(Align::Center), add);
 }
 
-/// Input field with its switches inside, like the search box of VS Code. Alt+letter toggles them
+/// A line of buttons. Only if the window is too narrow it needs a second one, so nothing is cut off.
+fn wrapped(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal_wrapped(|ui| {
+        ui.set_min_height(H);
+        ui.spacing_mut().interact_size.y = H;
+        add(ui);
+    });
+}
+
+/// Pasted text for a field with one line. Copied lines end with a line break that would be part of
+/// the search without being seen. Fields that take a list get one, without the quotes of "Copy as path".
+fn one_line(s: &str, list: bool) -> String {
+    let lines = s.lines().map(|l| if list { l.trim().trim_matches('"') } else { l }).filter(|l| !l.trim().is_empty());
+    lines.collect::<Vec<_>>().join(if list { "; " } else { " " })
+}
+
+/// Width of a switch in front of a field, and of the three together with the gap behind them.
+const SWITCH: f32 = 28.0;
+const SWITCHES: f32 = 3.0 * SWITCH + 2.0 * 3.0 + 8.0;
+
+/// Goes to a field and marks all of it, so typing replaces it.
+fn jump_to(ctx: &egui::Context, r: &egui::Response, text: &str) {
+    let mut state = egui::TextEdit::load_state(ctx, r.id).unwrap_or_default();
+    let end = egui::text::CCursor::new(text.chars().count());
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), end)));
+    state.store(ctx, r.id);
+    r.request_focus();
+}
+
+/// Input field with its switches in front of it, close to the label and to all other buttons. Alt+letter toggles them
 /// while the field has the focus. Returns the text field and whether a switch was changed.
 fn search_box<const N: usize>(ui: &mut egui::Ui, id: &str, text: &mut String, hint: &str, tip: &str, error: Option<&str>, switches: [(&mut bool, &str, &str, Key); N]) -> (egui::Response, bool) {
-    let (rect, _) = ui.allocate_exact_size([ui.available_width(), H].into(), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
+    let list = matches!(id, "roots" | "exclude");
     let id = ui.make_persistent_id(id);
     let focus = ui.memory(|m| m.has_focus(id));
+    if focus {
+        ui.input_mut(|i| {
+            for e in &mut i.events {
+                if let egui::Event::Paste(s) = e {
+                    *s = one_line(s, list);
+                }
+            }
+        });
+    }
     let mut changed = false;
-    let inner = rect.shrink2([3.0, 3.0].into());
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::right_to_left(Align::Center)));
-    child.spacing_mut().item_spacing.x = 3.0;
-    child.spacing_mut().button_padding = [4.0, 1.0].into();
-    for (on, label, tip, key) in switches.into_iter().rev() {
-        let mut b = egui::Button::new(RichText::new(label).monospace().size(12.0).color(if *on { crate::theme::text() } else { muted() })).min_size([26.0, 20.0].into()).corner_radius(3.0);
-        b = if *on { b.fill(accent().gamma_multiply(0.45)).stroke(egui::Stroke::new(1.0_f32, accent())) } else { b.fill(Color32::TRANSPARENT) };
-        let r = child.add(b).on_hover_text(tip);
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 3.0);
+    let padding = std::mem::replace(&mut ui.spacing_mut().button_padding, [4.0, 1.0].into());
+    for (on, label, tip, key) in switches {
+        let mut b = egui::Button::new(RichText::new(label).monospace().size(12.0).color(if *on { crate::theme::text() } else { muted() })).min_size([SWITCH, H].into()).corner_radius(4.0);
+        b = if *on { b.fill(accent().gamma_multiply(0.45)).stroke(egui::Stroke::new(1.0_f32, accent())) } else { b.fill(Color32::TRANSPARENT).stroke(egui::Stroke::new(1.0_f32, border())) };
+        let r = ui.add(b).on_hover_text(tip);
         r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, *on, tip));
         let pressed = focus
-            && child.input_mut(|i| {
+            && ui.input_mut(|i| {
                 let hit = i.consume_key(egui::Modifiers::ALT, key);
                 if hit {
                     // Windows also sends the letter as text; it must not end up in the field.
@@ -1960,6 +1981,16 @@ fn search_box<const N: usize>(ui: &mut egui::Ui, id: &str, text: &mut String, hi
             changed = true;
         }
     }
+    ui.spacing_mut().button_padding = padding;
+    if N > 0 {
+        ui.add_space(gap - 3.0);
+    }
+    ui.spacing_mut().item_spacing.x = gap;
+    let (rect, _) = ui.allocate_exact_size([ui.available_width(), H].into(), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(3.0)).layout(Layout::left_to_right(Align::Center)));
+    // Marked text must stand out, more than a chosen line of a list.
+    child.visuals_mut().selection.bg_fill = accent().gamma_multiply(0.45);
     let edit = egui::TextEdit::singleline(text).id(id).font(FontId::proportional(13.0)).hint_text(hint).frame(false).vertical_align(Align::Center).margin(egui::Margin::symmetric(6, 2));
     let r = child.add_sized(child.available_size(), edit);
     let color = match error {
@@ -1974,14 +2005,6 @@ fn search_box<const N: usize>(ui: &mut egui::Ui, id: &str, text: &mut String, hi
 
 fn entered(ui: &egui::Ui, r: &egui::Response) -> bool {
     r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
-}
-
-fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, hint: &str) -> bool {
-    let r = ui.add(egui::Button::new(text).selected(*on).min_size([40.0, H].into())).on_hover_text(hint);
-    if r.clicked() {
-        *on = !*on;
-    }
-    r.clicked()
 }
 
 /// Matches of all patterns in a name, in order and without overlaps.
@@ -2263,7 +2286,7 @@ mod speed_tests {
                             app.set.by_size = k % 4 > 1;
                             app.folder = if k % 2 == 0 { None } else { app.tree.get(k % app.tree.len().max(1)).map(|n| n.path.clone()) };
                             // The worst case: every folder is open.
-                            app.open = app.tree.iter().map(|n| (n.path.clone(), true)).collect();
+                            app.open_all = Some(true);
                             app.resort();
                         }
                         "restart" if k % 4 == 0 => {
