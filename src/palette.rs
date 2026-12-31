@@ -1,13 +1,13 @@
 //! The six colour themes of all tools, each light and dark. Ids and colours are the same
 //! in every tool (as in LabPower); change them everywhere or not at all. The seventh, the
-//! Apple style, is an extra to choose and never the default.
+//! Arctic theme, is an extra to choose and never the default.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 /// Light is the default. To follow Windows by default, change only this line.
 pub const DEFAULT_MODE: Mode = Mode::Light;
 pub const DEFAULT_ID: &str = "petrol";
-pub const APPLE_ID: &str = "apple";
+pub const ARCTIC_ID: &str = "arctic";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -84,8 +84,8 @@ pub const ALL: [Palette; 7] = [
     },
     // Only in FindCraft and ScreenCraft so far; it also changes shapes, see theme.rs.
     Palette {
-        id: "apple",
-        name: "Apple style",
+        id: "arctic",
+        name: "Arctic",
         dark: [0x1C1C1E, 0x242426, 0x2C2C2E, 0x3A3A3C, 0x1C1C1E, 0x48484A, 0xFFFFFF, 0xB4B4B9, 0x3F9EFF, 0x00152B, 0x30D158, 0xFF6961, 0x5CB8FF, 0xFFD60A],
         light: [0xF2F2F7, 0xE9E9EE, 0xFFFFFF, 0xE5E5EA, 0xFFFFFF, 0xD1D1D6, 0x000000, 0x5A5A5F, 0x0062CE, 0xFFFFFF, 0x007A2D, 0xD70F26, 0x0062CE, 0x8A5A00],
     },
@@ -110,19 +110,19 @@ pub fn is_dark() -> bool {
     DARK.load(Ordering::Relaxed)
 }
 
-/// The Apple style is chosen: other shapes too, not only other colours.
-pub fn is_apple() -> bool {
-    ALL[CHOSEN.load(Ordering::Relaxed) as usize % ALL.len()].id == APPLE_ID
+/// The Arctic theme is chosen: other shapes too, not only other colours.
+pub fn is_arctic() -> bool {
+    ALL[CHOSEN.load(Ordering::Relaxed) as usize % ALL.len()].id == ARCTIC_ID
 }
 
-/// Area under white text in the Apple style. Its accent is made for text; a blue that is
+/// Area under white text in the Arctic theme. Its accent is made for text; a blue that is
 /// readable on dark cards is too light under white.
-const APPLE_FILL: [u32; 2] = [0x0071EC, 0x0974DF];
+const ARCTIC_FILL: [u32; 2] = [0x0071EC, 0x0974DF];
 
 /// Filled buttons and marks in the accent colour.
 pub fn accent_fill() -> u32 {
-    if is_apple() {
-        APPLE_FILL[usize::from(is_dark())]
+    if is_arctic() {
+        ARCTIC_FILL[usize::from(is_dark())]
     } else {
         accent()
     }
@@ -130,7 +130,7 @@ pub fn accent_fill() -> u32 {
 
 /// Text on `accent_fill`.
 pub fn on_accent_fill() -> u32 {
-    if is_apple() {
+    if is_arctic() {
         0xFF_FFFF
     } else {
         on_accent()
@@ -217,16 +217,16 @@ mod tests {
     }
 
     #[test]
-    fn white_is_readable_on_the_apple_fill() {
-        for fill in APPLE_FILL {
+    fn white_is_readable_on_the_arctic_fill() {
+        for fill in ARCTIC_FILL {
             assert!(contrast(0xFF_FFFF, fill) >= 4.5, "{fill:06X}");
         }
     }
 
     #[test]
-    fn apple_is_there_but_not_the_default() {
-        assert_eq!(ALL[index(APPLE_ID)].id, APPLE_ID);
-        assert_ne!(DEFAULT_ID, APPLE_ID);
+    fn arctic_is_there_but_not_the_default() {
+        assert_eq!(ALL[index(ARCTIC_ID)].id, ARCTIC_ID);
+        assert_ne!(DEFAULT_ID, ARCTIC_ID);
     }
 
     #[test]
