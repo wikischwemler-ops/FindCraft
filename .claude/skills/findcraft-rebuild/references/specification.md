@@ -86,12 +86,18 @@ Labels are 104 wide, all fields end at the same place. Tooltips everywhere. Text
 3. All/Files/Folders, then a chip with × for each option that is not the default, "+n" for those that do not fit; History and Menu on the right. This line is always there, so filters move nothing.
 
 *Filter panel* (560 wide, scrolls when it does not fit): Kind, Modified and Size with all choices in view and an own range, only extensions, Exclude, Subfolders, Name also in the path, Names in ZIP archives, Skip hidden, Skip .git, Text in Office/PDF, Text in binary files, "Clear all filters". Esc closes only the panel (the next Esc stops the search), a click beside it too.
-*Side bar* (150 to 210 wide at start, 130–320), always there and left of the preview: places (current folder, drives, all drives, "Choose folder …"), then the file types with their count.
+*Side bar*, always there: places (current folder, drives, all drives, "Choose folder …"), then file types and folders as in the other themes, lines 26 high.
 "Nothing found" names the filters that hide files, also Skip hidden, Skip .git and No Office/PDF. "?" is "Help (F1)" in the menu.
 Every option of `Query` must be on top or in `active_filters()`; a test compares both.
 
 **Behaviour:** names are searched live 120 ms after the last input; content starts with Enter or "Search". Enter adds to the history (15 entries, saved ones separately).
-**Left** *File types* (170 wide, 120–320): "All types" and types by frequency with bars. Click filters, Ctrl+click several, right-click excludes.
+**Side bar** (`src/gui/side.rs`, 340 wide at start, from 130 up to 32 % of the window, over the full height left of the preview): *File types* and *Folders*, lines 22 high, in one scroll area; only visible lines are drawn.
+  A line is number, then name, over a bar of full height (`theme::bar()`: the panel colour with 28 % accent in the dark, 20 % in the light mode; a test checks the contrast in all themes). No thin bars, no yellow bars. The chosen line has a frame in the accent colour.
+  "Files" and "Size" at the top choose what numbers, bars and order compare (saved as `by_size`).
+  *File types:* "All types", then the first 5 and "Show all n types" (more than 6 types). The bar is the share of all hits. Click filters, Ctrl+click several, right-click excludes.
+  *Folders:* "All folders", then a tree of the folders with hits of the picked types. Numbers include the folders below; the bar is the share of the folder above. Folders without own hits and with a single folder in them share its line; if that is too long its middle is left out (first folder, "…", last ones), because the first one tells it from its neighbours. At first the top and every folder with 70 % of the hits of the one above are open; what is opened or closed by hand stays so. The arrow (or left/right on the focused line) opens, a click elsewhere shows only the hits in this folder and below. Right-click: Show in Explorer, Copy path. Tooltip: whole path, hits, size, percent.
+  The tree is made by the sort thread (`sort.rs`), never by the window.
+**Line above the table**, always there: "All folders", or "Only in <path>" with "Show all". A new search shows all folders again. Type and folder together without a hit: "No hits of this type in this folder".
 **Table:** number 52 (above 99,999 rows 78), name 30 % resizable, type 74, folder the rest or as dragged, matches 96 (only for content or ZIP), size 85, modified 130; row 22, header 26. The yellow folder icon behind the name shows the file selected in Explorer.
 **Sorting:** default matches descending, otherwise name ascending. Click sorts, again reverses; Ctrl or Shift adds; arrow menu with "Also sort by this" and "Reset sorting"; the digit at the arrow is the rank. Numbers and dates start descending. "Type" sorts by frequency. After matches or type the path decides.
   During a search it sorts again after 700 ms or five times the last sorting time at the earliest.

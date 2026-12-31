@@ -6,7 +6,7 @@ Very fast file search for Windows, written in Rust: by **content** and by **name
 *Content search: the matches of the selected file are shown below the list.*
 
 ![Name search with file types by frequency](docs/images/names.png)
-*Name search: file types by frequency on the left, one click filters.*
+*Name search: file types and folders with their share on the left, one click filters.*
 
 | | |
 |---|---|
@@ -16,7 +16,7 @@ Very fast file search for Windows, written in Rust: by **content** and by **name
 ![The same search in the dark mode](docs/images/dark.png)
 *Six colour themes, each light and dark: Menu → Appearance.*
 
-![FindCraft in the Arctic theme with one large search field, places and file types on the left](docs/images/arctic.png)
+![FindCraft in the Arctic theme with one large search field, places, file types and folders on the left](docs/images/arctic.png)
 
 *The Arctic theme, light or dark, is there to choose and not the default. Everything rare is in the filter panel:*
 
@@ -36,13 +36,14 @@ At start FindCraft asks GitHub for a new version and offers to install it. You c
 - **Exclude**: leave out files, extensions and folders, e.g. `*.log; map; package-lock.json; build\`. Also applies to the text search. Quicker: right-click a file type or a hit.
 - **Switches as in VS Code** inside the field: `Aa` match case (Alt+C), `ab` whole word (Alt+W), `.*` regular expression (Alt+R). An invalid expression is shown in red at once.
 - **History** of recent searches, and saved searches.
-- **File types by frequency** in the side bar; Ctrl+click selects several.
+- **See where the files are**: the side bar shows file types and folders with a bar for their share of the hits. "Files" compares numbers, "Size" compares sizes. A click on a folder shows only the hits in it and below, the arrow opens it, "Show all" goes back.
+- **File types** can be combined with a folder; Ctrl+click selects several.
 - **Sorting** by any column, with Ctrl+click or the arrow by several at once; `#` resets. Content searches start with the most matches, name searches with the name.
 - **Hit list** with numbers; select several with Ctrl, Shift or Ctrl+A. Ctrl+C copies the files (paste in Explorer) and their paths (paste in text). Right-click copies a table for Excel, the file names or only the matching lines.
 - **Preview** with adjustable height; close it with ×, a double-click on a hit opens it again.
 - **Explorer integration**: right-click a folder or drive → "Search with FindCraft" (Windows 11: under "Show more options"). The folder icon behind a name shows the file selected in Explorer.
 - Files that exist only in the cloud are not downloaded; the status bar counts them.
-- **Light and dark** in six colour themes: Menu → Appearance. "Like Windows" follows the setting of Windows. The program starts light. **Arctic** in the same menu also changes the arrangement: one large search field, places and file types in the side bar, and all rare options in a filter panel. Filters that are on stay visible as chips; a click on × removes one.
+- **Light and dark** in six colour themes: Menu → Appearance. "Like Windows" follows the setting of Windows. The program starts light. **Arctic** in the same menu also changes the arrangement: one large search field, places above the file types and folders in the side bar, and all rare options in a filter panel. Filters that are on stay visible as chips; a click on × removes one.
 - User interface in English, German available in the menu.
 
 Keys: Enter searches or opens, arrows, Page Up/Down, Home and End select, F1 opens the help, F5 reads the folders again, Esc stops.

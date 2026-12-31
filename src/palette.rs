@@ -119,6 +119,19 @@ pub fn is_arctic() -> bool {
 /// readable on dark cards is too light under white.
 const ARCTIC_FILL: [u32; 2] = [0x0071EC, 0x0974DF];
 
+/// Bars behind names in the side bar: the accent of the theme, quiet enough for text on it.
+pub fn bar() -> u32 {
+    bar_of(header(), accent(), is_dark())
+}
+
+fn bar_of(panel: u32, accent: u32, dark: bool) -> u32 {
+    let share = if dark { 28 } else { 20 };
+    [16, 8, 0].into_iter().fold(0, |c, s| {
+        let (a, b) = ((panel >> s) & 0xFF, (accent >> s) & 0xFF);
+        (c << 8) | (a * (100 - share) + b * share) / 100
+    })
+}
+
 /// Filled buttons and marks in the accent colour.
 pub fn accent_fill() -> u32 {
     if is_arctic() {
@@ -212,6 +225,17 @@ mod tests {
                     assert!(k >= 4.5, "{}: {:06X} on a card: {k:.1}", p.id, c[i]);
                 }
                 assert!(contrast(c[9], c[8]) >= 4.5, "{}: text on the accent", p.id);
+            }
+        }
+    }
+
+    #[test]
+    fn bars_are_visible_and_text_on_them_readable() {
+        for p in &ALL {
+            for (c, dark) in [(p.dark, true), (p.light, false)] {
+                let bar = bar_of(c[1], c[8], dark);
+                assert!(contrast(c[6], bar) >= 4.5, "{}: text on {bar:06X}: {:.1}", p.id, contrast(c[6], bar));
+                assert!(contrast(c[1], bar) >= 1.2, "{}: {bar:06X} on {:06X}: {:.2}", p.id, c[1], contrast(c[1], bar));
             }
         }
     }

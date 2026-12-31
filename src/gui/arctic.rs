@@ -62,7 +62,7 @@ fn heading(ui: &mut egui::Ui, s: &str) {
 }
 
 /// One line of the side bar.
-fn line(ui: &mut egui::Ui, on: bool, name: &str, count: Option<u64>) -> egui::Response {
+fn line(ui: &mut egui::Ui, on: bool, name: &str) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size([ui.available_width(), 28.0].into(), egui::Sense::click());
     let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     if on || r.hovered() || r.has_focus() {
@@ -72,10 +72,7 @@ fn line(ui: &mut egui::Ui, on: bool, name: &str, count: Option<u64>) -> egui::Re
         p.rect_stroke(rect, 7.0, egui::Stroke::new(1.0_f32, accent()), egui::StrokeKind::Inside);
     }
     let c = rect.center().y;
-    let mut end = rect.right() - 10.0;
-    if let Some(n) = count {
-        end = p.text([end, c].into(), egui::Align2::RIGHT_CENTER, num(n), FontId::proportional(13.0), muted()).left() - 8.0;
-    }
+    let end = rect.right() - 10.0;
     let left = egui::Rect::from_min_max(rect.min, [end, rect.max.y].into());
     p.with_clip_rect(left.intersect(ui.clip_rect())).text([rect.left() + 10.0, c].into(), egui::Align2::LEFT_CENTER, name, FontId::proportional(14.0), if on { chosen_text() } else { text() });
     r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, name));
@@ -356,13 +353,11 @@ impl App {
         }
     }
 
-    /// Places to search and the file types of the hits. Always there, so the table stays in place.
+    /// Places to search, file types and folders of the hits. Always there, so the table stays in place.
     pub(super) fn arctic_side(&mut self, ctx: &egui::Context) {
         let mut now = false;
-        let mut click = None;
-        let mut out = None;
-        let start = (ctx.screen_rect().width() * 0.2).clamp(150.0, 210.0);
-        egui::SidePanel::left("arctic_side").resizable(true).default_width(start).width_range(130.0..=320.0).frame(egui::Frame::new().fill(panel()).inner_margin(egui::Margin::symmetric(10, 12))).show(ctx, |ui| {
+        let (start, range) = App::side_width(ctx);
+        egui::SidePanel::left("arctic_side").resizable(true).default_width(start).width_range(range).frame(egui::Frame::new().fill(panel()).inner_margin(egui::Margin::symmetric(10, 12))).show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 heading(ui, t("Orte", "Places"));
@@ -374,20 +369,20 @@ impl App {
                 if !here.is_empty() && here != all && !self.drives.iter().any(|d| same(d, &here)) {
                     let name = here.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or(&here).to_string();
                     let name = if here.contains(';') { t("Mehrere Orte", "Several places").to_string() } else { name };
-                    if line(ui, true, &name, None).on_hover_text(&here).clicked() {
+                    if line(ui, true, &name).on_hover_text(&here).clicked() {
                         go = Some(here.clone());
                     }
                 }
                 for d in &self.drives {
                     let tip = format!("{} {}", t("Ganzes Laufwerk durchsuchen:", "Search the whole drive"), &d[..2]);
-                    if line(ui, same(d, &here), &format!("{} {}", t("Laufwerk", "Drive"), &d[..2]), None).on_hover_text(tip).clicked() {
+                    if line(ui, same(d, &here), &format!("{} {}", t("Laufwerk", "Drive"), &d[..2])).on_hover_text(tip).clicked() {
                         go = Some(d.clone());
                     }
                 }
-                if self.drives.len() > 1 && line(ui, here == all, t("Alle Laufwerke", "All drives"), None).on_hover_text(t("Alle Laufwerke durchsuchen", "Search all drives")).clicked() {
+                if self.drives.len() > 1 && line(ui, here == all, t("Alle Laufwerke", "All drives")).on_hover_text(t("Alle Laufwerke durchsuchen", "Search all drives")).clicked() {
                     go = Some(all.clone());
                 }
-                if line(ui, false, t("Ordner wählen …", "Choose folder …"), None).on_hover_text(t("Ordner auswählen", "Choose a folder")).clicked() {
+                if line(ui, false, t("Ordner wählen …", "Choose folder …")).on_hover_text(t("Ordner auswählen", "Choose a folder")).clicked() {
                     go = rfd::FileDialog::new().pick_folder().map(|p| p.to_string_lossy().into_owned());
                 }
                 if let Some(g) = go {
@@ -395,47 +390,15 @@ impl App {
                     now = true;
                 }
                 ui.add_space(14.0);
-                ui.label(RichText::new(t("Dateitypen", "File types")).size(12.0).strong().color(muted())).on_hover_text(t("Klick filtert, Strg+Klick wählt mehrere, Rechtsklick schließt aus", "Click filters, Ctrl+click picks several, right-click excludes"));
-                ui.add_space(2.0);
                 if self.hits.is_empty() || self.facets.is_empty() {
+                    heading(ui, t("Dateitypen und Ordner", "File types and folders"));
+                    ui.add_space(2.0);
                     ui.label(RichText::new(t("Erscheinen nach der Suche", "Shown after a search")).size(13.0).color(muted()));
                     return;
                 }
-                if line(ui, self.picked.is_empty(), t("Alle Typen", "All types"), Some(self.hits.len() as u64)).clicked() {
-                    click = Some(None);
-                }
-                // Only the visible types are drawn: there can be thousands.
-                let high = 30.0;
-                let top = ui.cursor().top();
-                let (rect, _) = ui.allocate_exact_size([ui.available_width(), high * self.facets.len() as f32].into(), egui::Sense::hover());
-                let seen = ui.clip_rect();
-                let from = (((seen.top() - top) / high).floor().max(0.0) as usize).min(self.facets.len());
-                let to = (((seen.bottom() - top) / high).ceil().max(0.0) as usize).min(self.facets.len());
-                let part = egui::Rect::from_min_max([rect.left(), top + from as f32 * high].into(), [rect.right(), top + to.max(from) as f32 * high].into());
-                let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(part).id_salt("types"));
-                ui.skip_ahead_auto_ids(from);
-                for (k, n) in &self.facets[from..to.max(from)] {
-                    let name = match k.as_str() {
-                        "/" => t("Ordner", "Folders").to_string(),
-                        "" => t("ohne Endung", "no extension").to_string(),
-                        k => format!(".{k}"),
-                    };
-                    let r = line(&mut ui, self.picked.contains(k), &name, Some(*n));
-                    if r.clicked() {
-                        click = Some(Some(k.clone()));
-                    }
-                    if !matches!(k.as_str(), "" | "/") {
-                        r.context_menu(|ui| {
-                            if ui.button(format!("{} {name}", t("Ausschließen:", "Exclude"))).clicked() {
-                                out = Some(k.clone());
-                                ui.close_menu();
-                            }
-                        });
-                    }
-                }
+                self.side_lists(ui, 26.0);
             });
         });
-        self.type_clicked(ctx, click, out);
         self.go(ctx, now, false);
     }
 }
