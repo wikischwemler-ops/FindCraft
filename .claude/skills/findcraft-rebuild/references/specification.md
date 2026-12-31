@@ -1,4 +1,4 @@
-# Specification of FindCraft (0.2.5)
+# Specification of FindCraft (0.2.6)
 
 Program `findcraft.exe`, command line `findc.exe`, MCP server `findcraft-mcp.exe`. Under another name replace them accordingly.
 In doubt the original files decide. Sizes are logical units (egui points), KB = 1024.
@@ -15,7 +15,7 @@ Rust 2021: one library (search core) and three programs.
 | `src/search.rs` | search over the index, also while it grows; hits through a channel |
 | `src/docs.rs` | text of Office, OpenDocument, EPUB, PDF; file lists of ZIP |
 | `src/pool.rs` | threads with low priority |
-| `src/gui.rs`, `gui/arctic.rs` (arrangement of the Arctic theme), `sort.rs`, `palette.rs`, `theme.rs`, `fit.rs`, `settings.rs`, `shell.rs`, `update.rs`, `main.rs` | window |
+| `src/gui.rs`, `gui/side.rs` (side bar), `sort.rs`, `palette.rs`, `theme.rs`, `fit.rs`, `settings.rs`, `shell.rs`, `update.rs`, `main.rs` | window |
 | `src/bin/findc.rs` | command line |
 | `src/bin/findcraft-mcp/` | MCP server: `main.rs` tools, `rpc.rs` protocol |
 
@@ -64,7 +64,7 @@ Finished index: steps of 200,000 in parallel. Growing index: steps of 5,000 in t
 
 **Start:** 80 % of the width and 86 % of the height of the work area (at most 1500×1000), centred, at least 420×320. Zoom = smaller ratio to 1280×820, 0.7 to 1.2, in steps of 0.05. On another display the window is moved back inside.
 **Fonts:** Segoe UI and Consolas from Windows; body, buttons, monospace 13, small 11, heading 18, preview 12.5.
-**Colours:** six themes (Graphite, Instrument, Steel blue, Windows 11, Monochrome, Petrol), each light and dark; all values are in `src/palette.rs`. A seventh to choose, "Arctic" (`arctic`, German "Arktis"), also changes shapes (corners 5 instead of 4, white or grey controls with a fine edge, white text on `accent_fill`, a paler selection) and the arrangement, see *Arctic* below. Default: Petrol, light. "Like Windows" follows the setting of Windows, also while the program runs. The title bar changes with it. Corners 4.
+**Colours:** six themes (Graphite, Instrument, Steel blue, Windows 11, Monochrome, Petrol), each light and dark; all values are in `src/palette.rs`. A seventh to choose, "Arctic" (`arctic`, German "Arktis"), also changes shapes (corners 5 instead of 4, white or grey controls with a fine edge, white text on `accent_fill`, a paler selection), the sizes (body and buttons 14, small 12, heading 21, monospace 13.5, table rows 28). Default: Petrol, light. "Like Windows" follows the setting of Windows, also while the program runs. The title bar changes with it. Corners 4.
 **Sizes:** fields and buttons 26 high, spacing 8×6, button padding 10×3, scroll bar 14 wide, handle at least 44, always visible.
 
 From top to bottom:
@@ -77,18 +77,7 @@ From top to bottom:
 6. "Search" (104 wide, "Stop" during a search), All/Files/Folders, drop-downs Kind, Modified, Size (the last two with an own range), extension field 150 wide, "Menu" on the right.
 7. Check boxes Subfolders (on), Names in ZIP archives, Skip hidden, Skip .git, target …; "Clear filters" only with an active filter; "History" on the right.
 
-Labels are 104 wide, all fields end at the same place. Tooltips everywhere. Texts are `t(german, english)` in the code; English is the default.
-
-**Arctic** (`src/gui/arctic.rs`; `draw` decides once per picture, everything else is shared): body and buttons 14, small 12, heading 21, monospace 13.5, rows 28, table on `list()`.
-
-1. *Text in files* 42 high with magnifier, text 17, has the focus at start; "Search"/"Stop" 104 wide beside it.
-2. *File / extension* and *Search in* share one line, 30 high; below 760 wide they stand below each other. "Filters (n)" 118 wide on the right. The name of a field stands inside it. `Aa` `ab` `.*` that are off show only while the field is in use; their place stays free.
-3. All/Files/Folders, then a chip with × for each option that is not the default, "+n" for those that do not fit; History and Menu on the right. This line is always there, so filters move nothing.
-
-*Filter panel* (560 wide, scrolls when it does not fit): Kind, Modified and Size with all choices in view and an own range, only extensions, Exclude, Subfolders, Name also in the path, Names in ZIP archives, Skip hidden, Skip .git, Text in Office/PDF, Text in binary files, "Clear all filters". Esc closes only the panel (the next Esc stops the search), a click beside it too.
-*Side bar*, always there: places (current folder, drives, all drives, "Choose folder …"), then file types and folders as in the other themes, lines 26 high.
-"Nothing found" names the filters that hide files, also Skip hidden, Skip .git and No Office/PDF. "?" is "Help (F1)" in the menu.
-Every option of `Query` must be on top or in `active_filters()`; a test compares both.
+The arrangement is the same in all themes. The labels stand in front of the fields, never inside them, so that it is clear where typing starts. Labels are 104 wide, all fields end at the same place. Tooltips everywhere. Texts are `t(german, english)` in the code; English is the default.
 
 **Behaviour:** names are searched live 120 ms after the last input; content starts with Enter or "Search". Enter adds to the history (15 entries, saved ones separately).
 **Side bar** (`src/gui/side.rs`, 340 wide at start, from 130 up to 32 % of the window, over the full height left of the preview): *File types* and *Folders*, lines 22 high, in one scroll area; only visible lines are drawn.
@@ -115,7 +104,7 @@ Every option of `Query` must be on top or in `active_filters()`; a test compares
 
 ## 7. Command line
 
-`findcraft.exe [folder] [--name TEXT] [--content TEXT] [--shot PICTURE.png] [--shot-help] [--shot-filters]`. With `--shot` the window does not take the keyboard. Wrong arguments do not prevent the start.
+`findcraft.exe [folder] [--name TEXT] [--content TEXT] [--shot PICTURE.png] [--shot-help]`. With `--shot` the window does not take the keyboard. Wrong arguments do not prevent the start.
 `findc NAME [FOLDER …]` with `-r -c -e -t -E -s -w -p -b -x -d -S --flat --no-hidden -z --no-docs --stats`; prints the path or `path:line: text`; returns 0 with hits, 1 without, 2 on errors.
 
 ### Pictures for the README
@@ -128,7 +117,6 @@ findcraft.exe D:\demo --name "*.hex;*.c;*.h date:year" --shot docs\images\names.
 findcraft.exe D:\demo --shot docs\images\start.png
 findcraft.exe D:\demo --shot-help --shot docs\images\help.png
 findcraft.exe D:\demo --content TODO --shot-colors arctic --shot docs\images\arctic.png
-findcraft.exe D:\demo --content TODO --shot-colors arctic --shot-filters --shot docs\images\arctic-filters.png
 ```
 
 ## 8. Updater

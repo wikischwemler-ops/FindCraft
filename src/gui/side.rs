@@ -299,6 +299,36 @@ mod tests {
         assert_eq!(short("long", fits(2)), "long");
     }
 
+    /// The labels stand in front of their fields, all fields begin at the same place, and the drives have an own line.
+    #[test]
+    fn labels_in_front_and_drives_in_an_own_line() {
+        let base = std::env::temp_dir().join(format!("findcraft-top-{}", std::process::id()));
+        for size in [[1280.0, 820.0], [900.0, 600.0]] {
+            let ctx = egui::Context::default();
+            let mut app = App::new(&ctx, Start { shot: Some(base.join("x.png")), ..Default::default() });
+            app.set.roots.clear();
+            app.drives = vec!["C:\\".into(), "D:\\".into()];
+            let mut texts = vec![];
+            for i in 0..4 {
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())), time: Some(f64::from(i)), ..Default::default() };
+                let out = ctx.run(input, |ctx| app.top(ctx));
+                texts = out.shapes.iter().filter_map(|s| if let egui::Shape::Text(t) = &s.shape { Some((t.galley.text().to_string(), t.visual_bounding_rect())) } else { None }).collect::<Vec<_>>();
+            }
+            let at = |s: &str| texts.iter().find(|t| t.0.starts_with(s)).unwrap_or_else(|| panic!("{s} is missing")).1;
+            let rows: Vec<_> = [("Text in files", "(enter text"), ("File / extension", "(enter: *.hex"), ("Exclude", "(leave out"), ("Search in", "(folder or drive")].map(|(l, f)| (at(l), at(f))).into();
+            for (i, (label, field)) in rows.iter().enumerate() {
+                assert!(label.right() < field.left(), "{label:?} {field:?}");
+                assert!((field.left() - rows[0].1.left()).abs() < 2.0);
+                assert!(i == 0 || rows[i - 1].1.bottom() < field.top());
+            }
+            let place = rows[3].1;
+            for b in ["Folder …", "C:", "D:"] {
+                let r = at(b);
+                assert!(r.left() > place.right() && (r.center().y - place.center().y).abs() < 6.0 && r.right() < size[0], "{b} {r:?}");
+            }
+        }
+    }
+
     /// Real files in a real window: bars, arrows, picking a folder and going back.
     #[test]
     fn folders_in_the_side_bar() {

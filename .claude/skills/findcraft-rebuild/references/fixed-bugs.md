@@ -38,7 +38,7 @@ Each of them happened during development or was found in tests. "Check" names a 
 19. **Window reaches outside the display.** `fit.rs`. Check: `fits_typical_displays`, `comes_back_inside`.
 20. **Search fields end at different places.** The widest button group of the last frame sets all widths (`field`).
 21. **Double-click opens the file although the preview is closed.** First bring back the preview.
-44. **A click on the name or the magnifier inside a search field does nothing.** They are only painted; the whole field must take the click and give the text the focus. Check: `whole_field_takes_the_click`.
+44. **It is not clear where a search field begins.** The Arctic theme had the name inside the frame and put "Search in" beside another field without drive buttons. One arrangement for all themes: label, then field, "Search in" with its drives in an own line. Check: `labels_in_front_and_drives_in_an_own_line`.
 
 ## Search
 

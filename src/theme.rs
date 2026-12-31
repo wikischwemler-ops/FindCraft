@@ -67,11 +67,6 @@ pub fn bar() -> Color32 {
     rgb(palette::bar())
 }
 
-/// Area behind the table in the Arctic theme.
-pub fn list() -> Color32 {
-    if palette::is_dark() { bg() } else { card() }
-}
-
 /// Height of a row of the table.
 pub fn row_height() -> f32 {
     if palette::is_arctic() { 28.0 } else { 22.0 }
@@ -155,9 +150,4 @@ pub fn primary_button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Res
             .corner_radius(if palette::is_arctic() { H / 2.0 } else { 4.0 })
             .min_size(egui::vec2(104.0, H)),
     )
-}
-
-/// The same with another height and corner.
-pub fn primary_button_as(ui: &mut egui::Ui, text: &str, high: f32, round: f32) -> egui::Response {
-    ui.add(egui::Button::new(egui::RichText::new(text).strong().color(rgb(palette::on_accent_fill()))).fill(rgb(palette::accent_fill())).corner_radius(round).min_size(egui::vec2(104.0, high)))
 }
