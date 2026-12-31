@@ -1,4 +1,4 @@
-# Specification of FindCraft (0.2.2)
+# Specification of FindCraft (0.2.3)
 
 Program `findcraft.exe`, command line `findc.exe`, MCP server `findcraft-mcp.exe`. Under another name replace them accordingly.
 In doubt the original files decide. Sizes are logical units (egui points), KB = 1024.
