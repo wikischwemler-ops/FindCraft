@@ -27,9 +27,6 @@ struct Args {
     /// Open the help first, for --shot
     #[arg(long)]
     shot_help: bool,
-    /// Open the filter panel of the Arctic theme first, for --shot
-    #[arg(long)]
-    shot_filters: bool,
     /// light, dark or system, for --shot
     #[arg(long)]
     shot_mode: Option<String>,
@@ -42,7 +39,7 @@ fn main() {
     // Bad arguments must not keep the window from opening.
     // A damaged PDF file is only counted as unreadable.
     std::panic::set_hook(Box::new(|_| {}));
-    let start = Args::try_parse().map(|a| Start { folder: a.folder, name: a.name, content: a.content, shot: a.shot, help: a.shot_help, filters: a.shot_filters, mode: a.shot_mode, colors: a.shot_colors }).unwrap_or_default();
+    let start = Args::try_parse().map(|a| Start { folder: a.folder, name: a.name, content: a.content, shot: a.shot, help: a.shot_help, mode: a.shot_mode, colors: a.shot_colors }).unwrap_or_default();
     if let Err(e) = gui::run(start) {
         rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("FindCraft").set_description(e.to_string()).show();
     }
