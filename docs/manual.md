@@ -12,13 +12,13 @@ Very fast file search for Windows, written in Rust: by **content** and by **name
 
 | | |
 |---|---|
-| ![Start page with examples](images/start.png) | ![Help with all search terms](images/help.png) |
+| ![Start page with examples](images/window-start.png) | ![Help with all search terms](images/window-help.png) |
 | *Start page: click an example to try it.* | *Help (F1): search terms, regular expressions and keys.* |
 
-![The same search in the dark mode](images/dark.png)
+![The same search in the dark mode](images/window-dark.png)
 *Six colour themes, each light and dark: Menu → Appearance.*
 
-![The same search in the Arctic theme](images/arctic.png)
+![The same search in the Arctic theme](images/window-arctic.png)
 *The Arctic theme, light or dark, is there to choose and not the default.*
 
 ## Download
