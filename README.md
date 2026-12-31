@@ -6,7 +6,7 @@ Very fast file search for Windows, written in Rust. It finds files by name and b
 
 ![FindCraft: name search with file types and folders on the left](docs/images/names.png)
 
-## In short
+## Key points
 
 - Search by words, wildcards or regular expressions, in names and in text
 - Filters for kind, size, date and extension, plus exclusions and saved searches
