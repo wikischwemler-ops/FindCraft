@@ -56,7 +56,7 @@ def main():
     for f in files:
         to = a.target / f.replace("findcraft", slug).replace("findc.rs", cli + ".rs")
         b = (root / f).read_bytes()
-        if f == "README.md":  # the section about this skill
+        if f in ("README.md", "docs/manual.md"):  # the section about this skill
             b = re.sub(rb"## Rebuild with AI\r?\n.*?(?=^## )", b"", b, flags=re.S | re.M)
         if to.suffix not in (".png", ".ico", ".bmp"):
             b = pattern.sub(lambda m: new[m.group()].encode(), b).replace(APPID, appid)
