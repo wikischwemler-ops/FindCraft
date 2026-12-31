@@ -616,6 +616,36 @@ mod tests {
         assert!(!w.app.set.hide_hidden && !w.app.group.is_empty());
     }
 
+    /// A click on the name of a field, the magnifier or the very edge starts typing there.
+    #[test]
+    fn whole_field_takes_the_click() {
+        let mut w = Window::new([1280.0, 820.0]);
+        w.app.focus = false;
+        w.app.set.roots = "abc".into();
+        w.frame(vec![]);
+        w.frame(vec![]);
+        let texts = w.texts();
+        let at = |s: &str| texts.iter().find(|t| t.0 == s).unwrap_or_else(|| panic!("{s} is missing")).1;
+        let (content, name, roots) = (at("Text in files"), at("File / extension"), at("Search in"));
+        let y = |r: egui::Rect| r.center().y;
+        let write = |w: &mut Window, p: egui::Pos2, s: &str| {
+            w.click(p);
+            w.frame(vec![egui::Event::Text(s.into())]);
+            w.frame(vec![]);
+        };
+        write(&mut w, name.center(), "n");
+        write(&mut w, content.center(), "c");
+        write(&mut w, roots.center(), "r");
+        assert_eq!((w.app.name.as_str(), w.app.content.as_str(), w.app.set.roots.as_str()), ("n", "c", "rabc"));
+        // The outermost points on the left: 16 is the margin of the window.
+        write(&mut w, [17.5, y(name)].into(), "N");
+        write(&mut w, [17.5, y(content)].into(), "C");
+        assert_eq!((w.app.name.as_str(), w.app.content.as_str()), ("Nn", "Cc"));
+        // Again while the field is in use already.
+        write(&mut w, content.center(), "x");
+        assert_eq!(w.app.content, "xCc");
+    }
+
     /// An empty list names the filters that hide files.
     #[test]
     fn empty_list_names_the_filters() {

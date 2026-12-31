@@ -1982,7 +1982,8 @@ struct Look {
 
 #[allow(clippy::too_many_arguments)]
 fn search_box_as<const N: usize>(ui: &mut egui::Ui, look: Look, id: &str, text: &mut String, hint: &str, tip: &str, error: Option<&str>, switches: [(&mut bool, &str, &str, Key); N]) -> (egui::Response, bool) {
-    let (rect, _) = ui.allocate_exact_size([ui.available_width(), look.high].into(), egui::Sense::hover());
+    // The whole field takes the click, also its name in front and the edge. CLICK alone: Tab stops only at the text.
+    let (rect, whole) = ui.allocate_exact_size([ui.available_width(), look.high].into(), egui::Sense::CLICK);
     ui.painter().rect_filled(rect, look.round, ui.visuals().extreme_bg_color);
     let id = ui.make_persistent_id(id);
     let focus = ui.memory(|m| m.has_focus(id));
@@ -2031,6 +2032,16 @@ fn search_box_as<const N: usize>(ui: &mut egui::Ui, look: Look, id: &str, text: 
     }
     let edit = egui::TextEdit::singleline(text).id(id).font(FontId::proportional(look.font)).hint_text(hint).frame(false).vertical_align(Align::Center).margin(egui::Margin::symmetric(6, 2));
     let r = child.add_sized(child.available_size(), edit);
+    if whole.clicked() {
+        r.request_focus();
+        if whole.interact_pointer_pos().is_some_and(|p| p.x < r.rect.left()) {
+            // As in every text field: a click in front of the text puts the cursor there.
+            let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(0))));
+            state.store(ui.ctx(), id);
+        }
+    }
+    whole.on_hover_cursor(egui::CursorIcon::Text).on_hover_text(error.unwrap_or(tip));
     let color = match error {
         Some(_) => red(),
         None if r.has_focus() => accent(),
