@@ -21,6 +21,9 @@ Very fast file search for Windows, written in Rust: by **content** and by **name
 ![The same search in the Arctic theme](images/arctic.png)
 *The Arctic theme, light or dark, is there to choose and not the default.*
 
+![One Dark Pro, GitHub and Islands, each dark and light](images/looks.png)
+*From top to bottom: One Dark Pro, GitHub and Islands, dark and light.*
+
 ## Download
 
 Get `FindCraft-Setup-<version>.exe` from the [latest release](https://github.com/wikischwemler-ops/FindCraft/releases/latest). It installs for your user only, without administrator rights. The setup is not signed, so Windows may show a warning the first time.
@@ -42,7 +45,7 @@ At start FindCraft asks GitHub for a new version and offers to install it. You c
 - **Preview** with adjustable height; close it with ×, a double-click on a hit opens it again.
 - **Explorer integration**: right-click a folder or drive → "Search with FindCraft" (Windows 11: under "Show more options"). The folder icon behind a name shows the file selected in Explorer.
 - Files that exist only in the cloud are not downloaded; the status bar counts them.
-- **Light and dark** in six colour themes: Menu → Appearance. "Like Windows" follows the setting of Windows. The program starts light. **Arctic** in the same menu has a larger font and higher rows.
+- **Light and dark** in six colour themes: Menu → Appearance. "Like Windows" follows the setting of Windows. The program starts light. **One Dark Pro**, **GitHub** and **Islands** in the same menu have the colours of these editors. **Arctic** has a larger font and higher rows.
 - User interface in English, German available in the menu.
 
 Keys: Enter searches or opens, arrows, Page Up/Down, Home and End select, Ctrl+F goes to the text field and from there to the name field, F1 opens the help, F5 reads the folders again, Esc stops.

@@ -12,7 +12,7 @@ Very fast file search for Windows, written in Rust. It finds files by name and b
 - Filters for kind, size, date and extension, plus exclusions and saved searches
 - Side bar with file types and folders and their share of the hits
 - Right-click in Explorer: "Search with FindCraft"
-- Six colour themes and Arctic, each light and dark; English and German
+- Six colour themes, Arctic and the looks of three known editors (One Dark Pro, GitHub, Islands), each light and dark; English and German
 
 ## Install
 

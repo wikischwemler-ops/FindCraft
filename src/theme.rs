@@ -58,6 +58,8 @@ pub fn chosen_text() -> Color32 {
     match (palette::is_arctic(), palette::is_dark()) {
         (true, true) => mix(palette::accent(), 0xFF_FFFF, 0.35),
         (true, false) => mix(palette::accent(), 0, 0.2),
+        (false, true) if palette::is_editor() => mix(palette::accent(), 0xFF_FFFF, 0.35),
+        (false, false) if palette::is_editor() => mix(palette::accent(), 0, 0.2),
         _ => accent(),
     }
 }
@@ -81,10 +83,12 @@ fn apply(ctx: &egui::Context) {
     v.panel_fill = bg();
     v.window_fill = panel();
     v.extreme_bg_color = rgb(palette::input());
-    v.faint_bg_color = card();
+    // Every second row; in a theme with white cards on white it takes the colour of the bars.
+    v.faint_bg_color = if card() == bg() { panel() } else { card() };
     v.selection.bg_fill = accent().gamma_multiply(match (arctic, palette::is_dark()) {
         (true, true) | (false, false) => 0.18,
         (true, false) => 0.1,
+        (false, dark) if palette::is_editor() => palette::EDITOR_MARK[usize::from(dark)],
         (false, true) => 0.32,
     });
     let chosen = chosen_text();
