@@ -53,6 +53,25 @@ mod colours {
 }
 pub use colours::*;
 
+/// Text on a chosen button or line: a bit stronger where the accent is weak.
+pub fn chosen_text() -> Color32 {
+    match (palette::is_apple(), palette::is_dark()) {
+        (true, true) => mix(palette::accent(), 0xFF_FFFF, 0.35),
+        (true, false) => mix(palette::accent(), 0, 0.2),
+        _ => accent(),
+    }
+}
+
+/// Area behind the table in the Apple style.
+pub fn list() -> Color32 {
+    if palette::is_dark() { bg() } else { card() }
+}
+
+/// Height of a row of the table.
+pub fn row_height() -> f32 {
+    if palette::is_apple() { 28.0 } else { 22.0 }
+}
+
 /// Height of fields and buttons.
 pub const H: f32 = 26.0;
 
@@ -68,12 +87,7 @@ fn apply(ctx: &egui::Context) {
         (true, false) => 0.1,
         (false, true) => 0.32,
     });
-    // The text on a chosen button has this colour too: a bit stronger where the accent is weak.
-    let chosen = match (apple, palette::is_dark()) {
-        (true, true) => mix(palette::accent(), 0xFF_FFFF, 0.35),
-        (true, false) => mix(palette::accent(), 0, 0.2),
-        _ => accent(),
-    };
+    let chosen = chosen_text();
     v.selection.stroke = Stroke::new(1.0_f32, chosen);
     v.hyperlink_color = accent();
     let r = CornerRadius::same(if apple { 5 } else { 4 });
@@ -93,6 +107,7 @@ fn apply(ctx: &egui::Context) {
         w.fg_stroke.color = text();
     }
     if apple {
+        v.faint_bg_color = if palette::is_dark() { panel() } else { bg() };
         let (rest, over) = if palette::is_dark() { (palette::surface2(), palette::line()) } else { (palette::surface(), palette::bg()) };
         v.widgets.inactive.weak_bg_fill = rgb(rest);
         v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, border());
@@ -112,7 +127,11 @@ fn apply(ctx: &egui::Context) {
     s.spacing.slider_width = 160.0;
     s.spacing.interact_size.y = 22.0;
     s.spacing.icon_width = 15.0;
-    for (style, size) in [(egui::TextStyle::Body, 13.0), (egui::TextStyle::Button, 13.0), (egui::TextStyle::Small, 11.0), (egui::TextStyle::Heading, 18.0), (egui::TextStyle::Monospace, 13.0)] {
+    for (style, size) in if apple {
+        [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.0), (egui::TextStyle::Heading, 21.0), (egui::TextStyle::Monospace, 13.5)]
+    } else {
+        [(egui::TextStyle::Body, 13.0), (egui::TextStyle::Button, 13.0), (egui::TextStyle::Small, 11.0), (egui::TextStyle::Heading, 18.0), (egui::TextStyle::Monospace, 13.0)]
+    } {
         if let Some(f) = s.text_styles.get_mut(&style) {
             f.size = size;
         }
@@ -131,4 +150,9 @@ pub fn primary_button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Res
             .corner_radius(if palette::is_apple() { H / 2.0 } else { 4.0 })
             .min_size(egui::vec2(104.0, H)),
     )
+}
+
+/// The same with another height and corner.
+pub fn primary_button_as(ui: &mut egui::Ui, text: &str, high: f32, round: f32) -> egui::Response {
+    ui.add(egui::Button::new(egui::RichText::new(text).strong().color(rgb(palette::on_accent_fill()))).fill(rgb(palette::accent_fill())).corner_radius(round).min_size(egui::vec2(104.0, high)))
 }

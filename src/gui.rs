@@ -18,6 +18,8 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod apple;
+
 /// Below this age (seconds) an index counts as fresh.
 const FRESH: u64 = 60;
 
@@ -28,6 +30,7 @@ pub struct Start {
     pub content: Option<String>,
     pub shot: Option<std::path::PathBuf>,
     pub help: bool,
+    pub filters: bool,
     pub mode: Option<String>,
     pub colors: Option<String>,
 }
@@ -63,6 +66,9 @@ struct App {
     name_width: f32,
     flat: bool,
     help: bool,
+    /// Apple style: the filter panel is open, and where its button is.
+    filter_open: bool,
+    filter_at: egui::Rect,
     /// Search given on the command line: also reads contents at once.
     given: bool,
     /// The running query reads contents (also through `inhalt:…`).
@@ -123,7 +129,7 @@ pub fn run(start: Start) -> eframe::Result {
     let (pos, size) = fit::start();
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../packaging/findcraft.png")).unwrap_or_default();
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size(size).with_position(pos).with_min_inner_size([420.0, 320.0]).with_drag_and_drop(true).with_icon(icon),
+        viewport: egui::ViewportBuilder::default().with_inner_size(size).with_position(pos).with_min_inner_size([420.0, 320.0]).with_drag_and_drop(true).with_icon(icon).with_active(start.shot.is_none()), // a picture must not take the keyboard
         ..Default::default()
     };
     eframe::run_native("FindCraft", opts, Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, start)))))
@@ -220,6 +226,8 @@ impl App {
             name_width: 0.0,
             flat: false,
             help: start.help,
+            filter_open: start.filters,
+            filter_at: egui::Rect::ZERO,
             given: go,
             reads: false,
             facets: vec![],
@@ -683,6 +691,8 @@ impl App {
     // ---- window parts ----
 
     fn top(&mut self, ctx: &egui::Context) {
+        let mut now = false;
+        let mut soon = false;
         egui::TopBottomPanel::top("fields").frame(egui::Frame::new().fill(crate::theme::panel()).inner_margin(10)).show(ctx, |ui| {
             let label = |ui: &mut egui::Ui, s: &str, tip: &str| {
                 ui.allocate_ui_with_layout([104.0, H].into(), Layout::left_to_right(Align::Center), |ui| {
@@ -690,16 +700,8 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(s).color(crate::theme::text())).selectable(false).sense(egui::Sense::hover())).on_hover_text(tip);
                 });
             };
-            let mut now = false;
-            let mut soon = false;
             let mut right = 0.0;
-            let bad = [(0, &self.content, self.set.content_regex), (1, &self.name, self.set.name_regex)].map(|(i, p, on)| {
-                let c = &mut self.checked[i];
-                if on && c.0 != *p {
-                    *c = (p.clone(), findcraft::query::regex_error(p));
-                }
-                if on { c.1.clone() } else { None }
-            });
+            let bad = self.regex_errors();
             let word = t("Nur ganze Wörter (Alt+W)", "Match whole word (Alt+W)");
             let case = t("Groß-/Kleinschreibung beachten (Alt+C)", "Match case (Alt+C)");
             let regex = t("Regulären Ausdruck verwenden (Alt+R)", "Use regular expression (Alt+R)");
@@ -822,16 +824,32 @@ impl App {
             } else if let Some(e) = &self.error {
                 ui.label(RichText::new(e).color(red()));
             }
-            // While typing only names are searched live; contents wait for Enter.
-            if soon {
-                self.typed = Some(Instant::now());
-            }
-            if now {
-                self.typed = None;
-                self.start_search(ctx);
-                self.remember();
-            }
         });
+        self.go(ctx, now, soon);
+    }
+
+    /// Error of the two fields that take a regular expression.
+    fn regex_errors(&mut self) -> [Option<String>; 2] {
+        [(0, &self.content, self.set.content_regex), (1, &self.name, self.set.name_regex)].map(|(i, p, on)| {
+            let c = &mut self.checked[i];
+            if on && c.0 != *p {
+                *c = (p.clone(), findcraft::query::regex_error(p));
+            }
+            if on { c.1.clone() } else { None }
+        })
+    }
+
+    /// Starts the search `now`, or `soon`: a moment after the last input.
+    fn go(&mut self, ctx: &egui::Context, now: bool, soon: bool) {
+        // While typing only names are searched live; contents wait for Enter.
+        if soon {
+            self.typed = Some(Instant::now());
+        }
+        if now {
+            self.typed = None;
+            self.start_search(ctx);
+            self.remember();
+        }
         if let Some(at) = self.typed {
             let wait = Duration::from_millis(120);
             if at.elapsed() >= wait && self.loading.is_none() {
@@ -1039,6 +1057,10 @@ impl App {
 
     fn menu(&mut self, ui: &mut egui::Ui, now: &mut bool) {
         ui.menu_button(t("Menü", "Menu"), |ui| {
+            if palette::is_apple() && ui.button(t("Hilfe (F1)", "Help (F1)")).on_hover_text(t("Suchbegriffe und Tasten erklären", "Explain search terms and keys")).clicked() {
+                self.help = !self.help;
+                ui.close_menu();
+            }
             if ui.button(t("Neu einlesen (F5)", "Read again (F5)")).clicked() {
                 self.index = None;
                 *now = true;
@@ -1216,6 +1238,11 @@ impl App {
                 }
             });
         });
+        self.type_clicked(ctx, click, out);
+    }
+
+    /// Click on a file type in the side bar (`Some(None)` = all types), or exclude one.
+    fn type_clicked(&mut self, ctx: &egui::Context, click: Option<Option<String>>, out: Option<String>) {
         if let Some(k) = out {
             self.leave_out(ctx, &k);
         } else if let Some(c) = click {
@@ -1328,10 +1355,13 @@ impl App {
                     title(ui, t("Nichts gefunden", "Nothing found"));
                     let q = &self.query;
                     let mut tips = vec![];
-                    if self.filtered() {
+                    let blamed = if palette::is_apple() { self.blamed() } else { None };
+                    if let Some(b) = &blamed {
+                        tips.push(b.as_str());
+                    } else if self.filtered() {
                         tips.push(t("Filter oder „Ausschließen“ blenden Dateien aus.", "Filters or “Exclude” hide files."));
                     }
-                    if q.skip_noise || q.hide_hidden {
+                    if blamed.is_none() && (q.skip_noise || q.hide_hidden) {
                         tips.push(t("Versteckte Dateien oder Ordner wie .git und target werden übersprungen.", "Hidden files or folders like .git and target are skipped."));
                     }
                     if (q.content_case && !q.content.is_empty()) || (q.name_case && !q.name.is_empty()) {
@@ -1347,7 +1377,13 @@ impl App {
                     for s in tips {
                         text(ui, s);
                     }
-                    if self.filtered() {
+                    if blamed.is_some() {
+                        ui.add_space(8.0);
+                        if ui.button(t("Filter löschen", "Clear filters")).clicked() {
+                            self.kind = Kind::All;
+                            self.drop_filters();
+                        }
+                    } else if self.filtered() {
                         ui.add_space(8.0);
                         if ui.button(t("Filter löschen", "Clear filters")).clicked() {
                             self.clear_filters();
@@ -1484,7 +1520,7 @@ impl App {
             }
         })
         .body(|body| {
-            body.rows(22.0, self.rows(), |mut row| {
+            body.rows(crate::theme::row_height(), self.rows(), |mut row| {
                 let r = row.index();
                 let Some(hit) = self.hit(r) else { return };
                 let Some(e) = ix.entries.get(hit.entry as usize) else { return };
@@ -1505,7 +1541,7 @@ impl App {
                             select = Some((r, false));
                         }
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            ui.add(egui::Label::new(marked(name, &spans, FontId::proportional(13.0), crate::theme::text())).truncate().selectable(false));
+                            ui.add(egui::Label::new(marked(name, &spans, egui::TextStyle::Body.resolve(ui.style()), crate::theme::text())).truncate().selectable(false));
                         });
                     });
                 });
@@ -1773,7 +1809,9 @@ impl App {
             self.start_search(ctx);
         }
         if esc {
-            if let Some(s) = &self.search {
+            if std::mem::take(&mut self.filter_open) {
+                // Esc closes the panel first; the next one stops the search.
+            } else if let Some(s) = &self.search {
                 s.cancel();
             }
         }
@@ -1892,11 +1930,21 @@ impl App {
         self.keys(ctx);
         self.update_bar(ctx);
         self.help(ctx);
-        self.top(ctx);
-        self.status(ctx);
-        self.preview(ctx);
-        self.types_bar(ctx);
-        egui::CentralPanel::default().show(ctx, |ui| self.table(ui));
+        // Asked once: the menu can change the theme in the middle of a picture.
+        if palette::is_apple() {
+            self.apple_top(ctx);
+            self.status(ctx);
+            self.apple_side(ctx);
+            self.preview(ctx);
+            egui::CentralPanel::default().frame(egui::Frame::central_panel(&ctx.style()).fill(crate::theme::list())).show(ctx, |ui| self.table(ui));
+        } else {
+            self.filter_open = false;
+            self.top(ctx);
+            self.status(ctx);
+            self.preview(ctx);
+            self.types_bar(ctx);
+            egui::CentralPanel::default().show(ctx, |ui| self.table(ui));
+        }
         self.take_shot(ctx);
     }
 }
@@ -1928,18 +1976,40 @@ fn row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 /// Input field with its switches inside, like the search box of VS Code. Alt+letter toggles them
 /// while the field has the focus. Returns the text field and whether a switch was changed.
 fn search_box<const N: usize>(ui: &mut egui::Ui, id: &str, text: &mut String, hint: &str, tip: &str, error: Option<&str>, switches: [(&mut bool, &str, &str, Key); N]) -> (egui::Response, bool) {
-    let (rect, _) = ui.allocate_exact_size([ui.available_width(), H].into(), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
+    search_box_as(ui, Look { high: H, round: 4.0, font: 13.0, caption: "", lens: false, quiet: false }, id, text, hint, tip, error, switches)
+}
+
+/// Shape of a search field.
+struct Look {
+    high: f32,
+    round: f32,
+    font: f32,
+    /// Name of the field, in front inside it; empty = none.
+    caption: &'static str,
+    /// Magnifier in front.
+    lens: bool,
+    /// Switches that are off show only while the field is in use. Their place stays free.
+    quiet: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_box_as<const N: usize>(ui: &mut egui::Ui, look: Look, id: &str, text: &mut String, hint: &str, tip: &str, error: Option<&str>, switches: [(&mut bool, &str, &str, Key); N]) -> (egui::Response, bool) {
+    let (rect, _) = ui.allocate_exact_size([ui.available_width(), look.high].into(), egui::Sense::hover());
+    ui.painter().rect_filled(rect, look.round, ui.visuals().extreme_bg_color);
     let id = ui.make_persistent_id(id);
     let focus = ui.memory(|m| m.has_focus(id));
     let mut changed = false;
+    let shown = !look.quiet || focus || ui.rect_contains_pointer(rect);
     let inner = rect.shrink2([3.0, 3.0].into());
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::right_to_left(Align::Center)));
     child.spacing_mut().item_spacing.x = 3.0;
     child.spacing_mut().button_padding = [4.0, 1.0].into();
     for (on, label, tip, key) in switches.into_iter().rev() {
-        let mut b = egui::Button::new(RichText::new(label).monospace().size(12.0).color(if *on { crate::theme::text() } else { muted() })).min_size([26.0, 20.0].into()).corner_radius(3.0);
+        let mut b = egui::Button::new(RichText::new(label).monospace().size(12.0).color(if *on { crate::theme::text() } else if shown { muted() } else { Color32::TRANSPARENT })).min_size([26.0, 20.0].into()).corner_radius(3.0);
         b = if *on { b.fill(accent().gamma_multiply(0.45)).stroke(egui::Stroke::new(1.0_f32, accent())) } else { b.fill(Color32::TRANSPARENT) };
+        if look.quiet && !*on {
+            b = b.stroke(egui::Stroke::NONE);
+        }
         let r = child.add(b).on_hover_text(tip);
         r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, *on, tip));
         let pressed = focus
@@ -1956,14 +2026,29 @@ fn search_box<const N: usize>(ui: &mut egui::Ui, id: &str, text: &mut String, hi
             changed = true;
         }
     }
-    let edit = egui::TextEdit::singleline(text).id(id).hint_text(hint).frame(false).vertical_align(Align::Center).margin(egui::Margin::symmetric(6, 2));
+    if look.lens || !look.caption.is_empty() {
+        let mut left = inner.left() + 9.0;
+        let p = ui.painter();
+        if look.lens {
+            let c = egui::pos2(left + 6.0, inner.center().y - 1.5);
+            let s = egui::Stroke::new(1.8_f32, muted());
+            p.circle_stroke(c, 5.5, s);
+            p.line_segment([c + egui::vec2(4.0, 4.0), c + egui::vec2(8.5, 8.5)], s);
+            left += 24.0;
+        }
+        let name = p.text([left, inner.center().y].into(), egui::Align2::LEFT_CENTER, look.caption, FontId::proportional(look.font.min(14.0)), muted());
+        let mut rest = child.available_rect_before_wrap();
+        rest.min.x = (name.right() + 6.0).min(rest.max.x - 30.0);
+        child = child.new_child(egui::UiBuilder::new().max_rect(rest).layout(Layout::right_to_left(Align::Center)));
+    }
+    let edit = egui::TextEdit::singleline(text).id(id).font(FontId::proportional(look.font)).hint_text(hint).frame(false).vertical_align(Align::Center).margin(egui::Margin::symmetric(6, 2));
     let r = child.add_sized(child.available_size(), edit);
     let color = match error {
         Some(_) => red(),
         None if r.has_focus() => accent(),
         None => border(),
     };
-    ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(1.0_f32, color), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(rect, look.round, egui::Stroke::new(1.0_f32, color), egui::StrokeKind::Inside);
     let r = r.on_hover_text(error.unwrap_or(tip));
     (r, changed)
 }
