@@ -1,51 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 531" width="880" height="531" font-family="'Segoe UI', system-ui, -apple-system, 'Noto Sans', Helvetica, Arial, sans-serif"><title>The newest versions of FindCraft</title>
-<path d="M134 26V442" stroke="#d1d9e0" stroke-width="2"/><circle cx="134" cy="26" r="6" fill="#0969da"/><circle cx="134" cy="173" r="6" fill="#59636e"/><circle cx="134" cy="327" r="6" fill="#59636e"/><circle cx="134" cy="442" r="6" fill="#59636e"/>
-<text x="110" y="33" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.8</text>
-<text x="110" y="55" font-size="14" fill="#59636e" text-anchor="end">Dec 31, 2026</text>
+<path d="M134 26V442" stroke="#d1d9e0" stroke-width="2"/><circle cx="134" cy="26" r="6" fill="#0969da"/><circle cx="134" cy="173" r="6" fill="#59636e"/><circle cx="134" cy="288" r="6" fill="#59636e"/><circle cx="134" cy="442" r="6" fill="#59636e"/>
+<text x="110" y="33" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.9</text>
+<text x="110" y="55" font-size="14" fill="#59636e" text-anchor="end">Jan 1, 2027</text>
 <rect x="160" y="14" width="60" height="24" rx="12" fill="#ddf4ff"/>
 <text x="190" y="31" font-size="14" fill="#0969da" font-weight="600" text-anchor="middle">Latest</text>
-<text x="160" y="64" font-size="16" fill="#1f2328">Three more looks to choose, each light and dark.</text>
-<rect x="160.5" y="81.5" width="265" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="160" y="64" font-size="16" fill="#1f2328">Flow, a look that moves softly, and six looks from GitCraft.</text>
+<rect x="160.5" y="81.5" width="107" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
 <circle cx="175" cy="95.5" r="4" fill="#1a7f37"/>
-<text x="186" y="100.5" font-size="14" fill="#1f2328">One Dark Pro, GitHub and Islands</text>
-<text x="160" y="133" font-size="14" fill="#59636e">New 1</text>
-<text x="110" y="180" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.7</text>
+<text x="186" y="100.5" font-size="14" fill="#1f2328">Look Flow</text>
+<rect x="275.5" y="81.5" width="300" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="290" cy="95.5" r="4" fill="#1a7f37"/>
+<text x="301" y="100.5" font-size="14" fill="#1f2328">Mint, Blue, Gold, Coral, Plum and Nova</text>
+<rect x="583.5" y="81.5" width="269" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="598" cy="95.5" r="4" fill="#0969da"/>
+<text x="609" y="100.5" font-size="14" fill="#1f2328">Menu Appearance in two columns</text>
+<text x="160" y="133" font-size="14" fill="#59636e">New 2 · Changed 1</text>
+<text x="110" y="180" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.8</text>
 <text x="110" y="202" font-size="14" fill="#59636e" text-anchor="end">Dec 31, 2026</text>
-<text x="160" y="179" font-size="16" fill="#1f2328">Short ways for the mouse: the buttons stand close together on the left.</text>
-<rect x="160.5" y="196.5" width="246" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="160" y="179" font-size="16" fill="#1f2328">Three more looks to choose, each light and dark.</text>
+<rect x="160.5" y="196.5" width="265" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
 <circle cx="175" cy="210.5" r="4" fill="#1a7f37"/>
-<text x="186" y="215.5" font-size="14" fill="#1f2328">Expand and collapse all folders</text>
-<rect x="414.5" y="196.5" width="283" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="429" cy="210.5" r="4" fill="#1a7f37"/>
-<text x="440" y="215.5" font-size="14" fill="#1f2328">A comma separates like a semicolon</text>
-<rect x="160.5" y="235.5" width="224" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="175" cy="249.5" r="4" fill="#0969da"/>
-<text x="186" y="254.5" font-size="14" fill="#1f2328">Ctrl+F goes to the text field</text>
-<rect x="392.5" y="235.5" width="166" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="407" cy="249.5" r="4" fill="#0969da"/>
-<text x="418" y="254.5" font-size="14" fill="#1f2328">Wider search fields</text>
-<rect x="566.5" y="235.5" width="228" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="581" cy="249.5" r="4" fill="#9a6700"/>
-<text x="592" y="254.5" font-size="14" fill="#1f2328">Pasted text with a line break</text>
-<text x="160" y="287" font-size="14" fill="#59636e">New 2 · Changed 2 · Fixed 1</text>
-<text x="110" y="334" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.6</text>
-<text x="110" y="356" font-size="14" fill="#59636e" text-anchor="end">Dec 31, 2026</text>
-<text x="160" y="333" font-size="16" fill="#1f2328">Clear search fields, and the same arrangement in every theme.</text>
-<rect x="160.5" y="350.5" width="215" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="186" y="215.5" font-size="14" fill="#1f2328">One Dark Pro, GitHub and Islands</text>
+<text x="160" y="248" font-size="14" fill="#59636e">New 1</text>
+<text x="110" y="295" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.7</text>
+<text x="110" y="317" font-size="14" fill="#59636e" text-anchor="end">Dec 31, 2026</text>
+<text x="160" y="294" font-size="16" fill="#1f2328">Short ways for the mouse: the buttons stand close together on the left.</text>
+<rect x="160.5" y="311.5" width="246" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="175" cy="325.5" r="4" fill="#1a7f37"/>
+<text x="186" y="330.5" font-size="14" fill="#1f2328">Expand and collapse all folders</text>
+<rect x="414.5" y="311.5" width="283" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="429" cy="325.5" r="4" fill="#1a7f37"/>
+<text x="440" y="330.5" font-size="14" fill="#1f2328">A comma separates like a semicolon</text>
+<rect x="160.5" y="350.5" width="224" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
 <circle cx="175" cy="364.5" r="4" fill="#0969da"/>
-<text x="186" y="369.5" font-size="14" fill="#1f2328">&quot;Search in&quot; on its own line</text>
-<rect x="383.5" y="350.5" width="227" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="398" cy="364.5" r="4" fill="#0969da"/>
-<text x="409" y="369.5" font-size="14" fill="#1f2328">Labels in front of their fields</text>
-<text x="160" y="402" font-size="14" fill="#59636e">Changed 2</text>
-<text x="110" y="449" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.5</text>
+<text x="186" y="369.5" font-size="14" fill="#1f2328">Ctrl+F goes to the text field</text>
+<rect x="392.5" y="350.5" width="166" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="407" cy="364.5" r="4" fill="#0969da"/>
+<text x="418" y="369.5" font-size="14" fill="#1f2328">Wider search fields</text>
+<rect x="566.5" y="350.5" width="228" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="581" cy="364.5" r="4" fill="#9a6700"/>
+<text x="592" y="369.5" font-size="14" fill="#1f2328">Pasted text with a line break</text>
+<text x="160" y="402" font-size="14" fill="#59636e">New 2 · Changed 2 · Fixed 1</text>
+<text x="110" y="449" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.6</text>
 <text x="110" y="471" font-size="14" fill="#59636e" text-anchor="end">Dec 31, 2026</text>
-<text x="160" y="448" font-size="16" fill="#1f2328">A folder tree shows where most of the hits are.</text>
-<rect x="160.5" y="465.5" width="188" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="175" cy="479.5" r="4" fill="#1a7f37"/>
-<text x="186" y="484.5" font-size="14" fill="#1f2328">Folders in the side bar</text>
-<rect x="356.5" y="465.5" width="244" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="371" cy="479.5" r="4" fill="#9a6700"/>
-<text x="382" y="484.5" font-size="14" fill="#1f2328">Click on a search field in Arctic</text>
-<text x="160" y="517" font-size="14" fill="#59636e">New 1 · Fixed 1</text>
+<text x="160" y="448" font-size="16" fill="#1f2328">Clear search fields, and the same arrangement in every theme.</text>
+<rect x="160.5" y="465.5" width="215" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="175" cy="479.5" r="4" fill="#0969da"/>
+<text x="186" y="484.5" font-size="14" fill="#1f2328">&quot;Search in&quot; on its own line</text>
+<rect x="383.5" y="465.5" width="227" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="398" cy="479.5" r="4" fill="#0969da"/>
+<text x="409" y="484.5" font-size="14" fill="#1f2328">Labels in front of their fields</text>
+<text x="160" y="517" font-size="14" fill="#59636e">Changed 2</text>
 </svg>

@@ -1,0 +1,32 @@
+name: Installer
+# Builds the files of a release on a clean Windows. It publishes nothing.
+on:
+  pull_request:
+    paths: ["Cargo.toml", ".github/workflows/installer.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - name: Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Toolchain of the released programs, which needs no Visual C++ runtime
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnullvm --profile minimal
+          $name = "llvm-mingw-20261202-ucrt-x86_64"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/$name.zip" -OutFile "$env:RUNNER_TEMP\llvm.zip"
+          Expand-Archive "$env:RUNNER_TEMP\llvm.zip" "$env:RUNNER_TEMP"
+          "$env:RUNNER_TEMP\$name\bin" >> $env:GITHUB_PATH
+      - name: Build
+        shell: cmd
+        run: call tools\build_installer.bat < nul
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/*.exe
+          if-no-files-found: error

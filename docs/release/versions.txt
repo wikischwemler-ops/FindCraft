@@ -3,6 +3,12 @@
 # then the changes: "+" new, "~" changed, "!" fixed.
 # After a change run: python tools/make_version_line.py
 
+0.2.9 2027-01-01
+Flow, a look that moves softly, and six looks from GitCraft.
++ Look Flow
++ Mint, Blue, Gold, Coral, Plum and Nova
+~ Menu Appearance in two columns
+
 0.2.8 2026-12-31
 Three more looks to choose, each light and dark.
 + One Dark Pro, GitHub and Islands
