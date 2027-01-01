@@ -21,6 +21,9 @@ Very fast file search for Windows, written in Rust: by **content** and by **name
 ![The same search in the Arctic theme](images/window-arctic.png)
 *The Arctic theme, light or dark, is there to choose and not the default.*
 
+![The look Flow, light and dark](images/window-flow.png)
+*The look Flow, light on the left, dark on the right.*
+
 ![One Dark Pro, Harbor and Islands, each dark and light](images/looks.png)
 *From top to bottom: One Dark Pro, Harbor and Islands, dark and light.*
 
