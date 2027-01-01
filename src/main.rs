@@ -8,6 +8,7 @@ mod shell;
 mod sort;
 mod theme;
 mod update;
+mod wikihub;
 
 use clap::Parser;
 use gui::Start;
@@ -37,6 +38,9 @@ struct Args {
 }
 
 fn main() {
+    if wikihub::say_version() {
+        return;
+    }
     // Bad arguments must not keep the window from opening.
     // A damaged PDF file is only counted as unreadable.
     std::panic::set_hook(Box::new(|_| {}));

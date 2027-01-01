@@ -278,7 +278,7 @@ impl App {
             saved,
             set,
         };
-        if a.set.check_updates && a.shot.is_none() {
+        if a.set.check_updates && a.shot.is_none() && !crate::wikihub::updates_us() {
             a.check_update(ctx, false);
         }
         a

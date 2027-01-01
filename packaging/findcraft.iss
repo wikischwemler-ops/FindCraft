@@ -3,7 +3,7 @@
 ; Build: tools\build_installer.bat
 
 #ifndef AppVersion
-  #define AppVersion "0.2.10"
+  #define AppVersion "0.2.11"
 #endif
 #define AppName "FindCraft"
 #define AppExe "findcraft.exe"
@@ -82,6 +82,7 @@ Name: "addpath"; Description: "{cm:TaskPath}"; GroupDescription: "{cm:TaskOption
 Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\findc.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "findcraft.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "wikihub.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "howto\*.bmp"; Flags: dontcopy

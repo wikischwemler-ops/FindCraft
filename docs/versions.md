@@ -5,6 +5,7 @@
 Every version, newest first. The version number opens its release. [Download the latest version](https://github.com/wikischwemler-ops/FindCraft/releases/latest)
 
 <table>
+<tr><td align="right" valign="top" nowrap><b><a href="https://github.com/wikischwemler-ops/FindCraft/releases/tag/v0.2.11">v0.2.11</a></b><br><sub>Jan 1, 2027</sub></td><td>Updates in one place: WikiHub shows them for all programs.<br><b>New:</b> Works with WikiHub, which shows the updates of all programs<br><b>Changed:</b> Does not look for updates on its own while WikiHub does</td></tr>
 <tr><td align="right" valign="top" nowrap><b><a href="https://github.com/wikischwemler-ops/FindCraft/releases/tag/v0.2.10">v0.2.10</a></b><br><sub>Jan 1, 2027</sub></td><td>One menu, Design, for light, dark and all colours, the same in every program.<br><b>New:</b> Menu Design in the main window · F12 for the next design</td></tr>
 <tr><td align="right" valign="top" nowrap><b><a href="https://github.com/wikischwemler-ops/FindCraft/releases/tag/v0.2.9">v0.2.9</a></b><br><sub>Jan 1, 2027</sub></td><td>Flow, a look that moves softly, and six looks from GitCraft.<br><b>New:</b> Look Flow · Mint, Blue, Gold, Coral, Plum and Nova<br><b>Changed:</b> Menu Appearance in two columns</td></tr>
 <tr><td align="right" valign="top" nowrap><b><a href="https://github.com/wikischwemler-ops/FindCraft/releases/tag/v0.2.8">v0.2.8</a></b><br><sub>Dec 31, 2026</sub></td><td>Three more looks to choose, each light and dark.<br><b>New:</b> One Dark Pro, Harbor and Islands</td></tr>
