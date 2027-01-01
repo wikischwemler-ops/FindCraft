@@ -1102,6 +1102,7 @@ impl App {
                         "stahlblau" => "Stahlblau",
                         "monochrom" => "Monochrom",
                         "arctic" => "Arktis",
+                        "harbor" => "Hafen",
                         "mint" => "Minze",
                         "blue" => "Blau",
                         "coral" => "Koralle",

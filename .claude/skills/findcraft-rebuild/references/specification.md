@@ -64,7 +64,7 @@ Finished index: steps of 200,000 in parallel. Growing index: steps of 5,000 in t
 
 **Start:** 80 % of the width and 86 % of the height of the work area (at most 1500×1000), centred, at least 420×320. Zoom = smaller ratio to 1280×820, 0.7 to 1.2, in steps of 0.05. On another display the window is moved back inside.
 **Fonts:** Segoe UI and Consolas from Windows; body, buttons, monospace 13, small 11, heading 18, preview 12.5.
-**Colours:** six themes (Graphite, Instrument, Steel blue, Windows 11, Monochrome, Petrol), each light and dark; all values are in `src/palette.rs`. A seventh to choose, "Arctic" (`arctic`, German "Arktis"), also changes shapes (corners 5 instead of 4, white or grey controls with a fine edge, white text on `accent_fill`, a paler selection), the sizes (body and buttons 14, small 12, heading 21, monospace 13.5, table rows 28). Three looks of known editors come after it, with the same values as in ScreenCraft: One Dark Pro (`onedarkpro`), GitHub (`github`), Islands (`islands`). After them Flow (`flow`) and the looks of GitCraft: Mint, Blue, Gold, Coral, Plum, Nova (`mint`, `blue`, `gold`, `coral`, `plum`, `nova`). In Flow a mark of 3 px in front of the current row glides to its new place within 0.25 s (`src/motion.rs`); not when animation effects are off in Windows. In all looks after Arctic a chosen row has 18 % accent in the light and 16 % in the dark ones, text on chosen buttons is a bit stronger. If cards and background are the same colour, every second row takes the colour of the bars. Default: Petrol, light. "Like Windows" follows the setting of Windows, also while the program runs. The title bar changes with it. Corners 4.
+**Colours:** six themes (Graphite, Instrument, Steel blue, Windows 11, Monochrome, Petrol), each light and dark; all values are in `src/palette.rs`. A seventh to choose, "Arctic" (`arctic`, German "Arktis"), also changes shapes (corners 5 instead of 4, white or grey controls with a fine edge, white text on `accent_fill`, a paler selection), the sizes (body and buttons 14, small 12, heading 21, monospace 13.5, table rows 28). Three looks as in known editors come after it, with the same values as in ScreenCraft: One Dark Pro (`onedarkpro`), Harbor (`harbor`, German "Hafen"), Islands (`islands`). After them Flow (`flow`) and the looks of GitCraft: Mint, Blue, Gold, Coral, Plum, Nova (`mint`, `blue`, `gold`, `coral`, `plum`, `nova`). In Flow a mark of 3 px in front of the current row glides to its new place within 0.25 s (`src/motion.rs`); not when animation effects are off in Windows. In all looks after Arctic a chosen row has 18 % accent in the light and 16 % in the dark ones, text on chosen buttons is a bit stronger. If cards and background are the same colour, every second row takes the colour of the bars. Default: Petrol, light. "Like Windows" follows the setting of Windows, also while the program runs. The title bar changes with it. Corners 4.
 **Sizes:** fields and buttons 26 high, spacing 8×6, button padding 10×3, scroll bar 14 wide, handle at least 44, always visible.
 
 From top to bottom:
@@ -119,7 +119,7 @@ findcraft.exe D:\demo --shot-help --shot docs\images\help.png
 findcraft.exe D:\demo --content TODO --shot-colors arctic --shot docs\images\arctic.png
 ```
 
-`looks.png` puts six of them together: `--shot-colors` onedarkpro, github, islands, each with `--shot-mode` dark and light.
+`looks.png` puts six of them together: `--shot-colors` onedarkpro, harbor, islands, each with `--shot-mode` dark and light.
 
 ## 8. Updater
 
