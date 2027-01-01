@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod fit;
 mod gui;
+mod motion;
 mod palette;
 mod settings;
 mod shell;
@@ -30,7 +31,7 @@ struct Args {
     /// light, dark or system, for --shot
     #[arg(long)]
     shot_mode: Option<String>,
-    /// Colour theme (graphit, messgeraet, stahlblau, windows11, monochrom, petrol, arctic, onedarkpro, github, islands), for --shot
+    /// Colour theme (graphit, messgeraet, stahlblau, windows11, monochrom, petrol, arctic, onedarkpro, github, islands, flow, mint, blue, gold, coral, plum, nova), for --shot
     #[arg(long)]
     shot_colors: Option<String>,
 }
