@@ -801,12 +801,15 @@ impl App {
                     soon |= ui.selectable_value(&mut self.kind, k, s).on_hover_text(tip).changed();
                 }
                 soon |= self.filters(ui);
+                // narrower in a small window, so that the row stays one row
+                let wide = if ui.ctx().screen_rect().width() < 960.0 { 120.0 } else { 150.0 };
                 let r = ui
-                    .add_sized([150.0, H], egui::TextEdit::singleline(&mut self.types).hint_text(t("(Endungen: c;h)", "(extensions: c;h)")).vertical_align(Align::Center).margin(egui::Margin::symmetric(8, 3)))
+                    .add_sized([wide, H], egui::TextEdit::singleline(&mut self.types).hint_text(t("(Endungen: c;h)", "(extensions: c;h)")).vertical_align(Align::Center).margin(egui::Margin::symmetric(8, 3)))
                     .on_hover_text(t("Nur diese Dateiendungen, mit ; oder , getrennt, z. B. c;h;hex", "Only these file extensions, separated by ; or , – e.g. c;h;hex"));
                 soon |= r.changed();
                 now |= entered(ui, &r);
                 self.history(ui, &mut now);
+                self.design(ui);
                 self.menu(ui, &mut now);
                 if ui.add(egui::Button::new("?").min_size([H, H].into())).on_hover_text(t("Suchbegriffe und Tasten erklären (F1)", "Explain search terms and keys (F1)")).clicked() {
                     self.help = !self.help;
@@ -1066,6 +1069,55 @@ impl App {
         self.help = open;
     }
 
+    /// Light or dark and the colours; a click shows and keeps them, the menu stays open.
+    fn design(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button("Design", |ui| {
+            let (mut mode, mut colors) = (Mode::from_id(&self.set.mode), palette::index(&self.set.colors));
+            let before = (mode, colors);
+            ui.horizontal(|ui| {
+                for m in Mode::ALL {
+                    let name = match m {
+                        Mode::Light => t("Hell", "Light"),
+                        Mode::Dark => t("Dunkel", "Dark"),
+                        Mode::System => t("Wie Windows", "Like Windows"),
+                    };
+                    if crate::theme::design_mark(ui, mode == m, name).clicked() {
+                        mode = m;
+                    }
+                }
+            });
+            ui.separator();
+            // Two columns: one would be higher than a small window.
+            let half = palette::ALL.len().div_ceil(2);
+            egui::Grid::new("designs").num_columns(2).spacing([18.0, 4.0]).show(ui, |ui| for i in 0..half {
+                for k in [i, i + half] {
+                    if let Some(p) = palette::ALL.get(k) {
+                        if crate::theme::design_mark(ui, colors == k, design_name(p)).clicked() {
+                            colors = k;
+                        }
+                    }
+                }
+                ui.end_row();
+            });
+            ui.separator();
+            if crate::theme::design_next(ui, t("Nächstes Design", "Next design")).clicked() {
+                colors = (colors + 1) % palette::ALL.len();
+            }
+            if before != (mode, colors) {
+                self.choose_design(ui.ctx(), mode, colors);
+            }
+        })
+        .response
+        .on_hover_text(t("Hell oder dunkel und die Farben (F12: nächstes Design)", "Light or dark and the colours (F12: next design)"));
+    }
+
+    fn choose_design(&mut self, ctx: &egui::Context, mode: Mode, colors: usize) {
+        self.set.mode = mode.id().into();
+        self.set.colors = palette::ALL[colors].id.into();
+        crate::theme::choose(ctx, mode, &self.set.colors);
+        self.save_settings();
+    }
+
     fn menu(&mut self, ui: &mut egui::Ui, now: &mut bool) {
         ui.menu_button(t("Menü", "Menu"), |ui| {
             if ui.button(t("Neu einlesen (F5)", "Read again (F5)")).clicked() {
@@ -1082,45 +1134,6 @@ impl App {
                 self.set.apply();
                 self.save_settings();
             }
-            ui.menu_button(t("Darstellung", "Appearance"), |ui| {
-                let (mut mode, mut colors) = (Mode::from_id(&self.set.mode), palette::index(&self.set.colors));
-                let before = (mode, colors);
-                for m in Mode::ALL {
-                    ui.radio_value(&mut mode, m, match m {
-                        Mode::Light => t("Hell", "Light"),
-                        Mode::Dark => t("Dunkel", "Dark"),
-                        Mode::System => t("Wie Windows", "Like Windows"),
-                    });
-                }
-                ui.separator();
-                // Two columns: one would be higher than a small window.
-                let half = palette::ALL.len().div_ceil(2);
-                egui::Grid::new("colours").num_columns(2).spacing([14.0, 5.0]).show(ui, |ui| for (i, p) in (0..half).flat_map(|i| [i, i + half]).filter_map(|i| Some((i, palette::ALL.get(i)?))) {
-                    let german = match p.id {
-                        "graphit" => "Graphit",
-                        "messgeraet" => "Messgerät",
-                        "stahlblau" => "Stahlblau",
-                        "monochrom" => "Monochrom",
-                        "arctic" => "Arktis",
-                        "harbor" => "Hafen",
-                        "mint" => "Minze",
-                        "blue" => "Blau",
-                        "coral" => "Koralle",
-                        "plum" => "Pflaume",
-                        _ => p.name,
-                    };
-                    ui.radio_value(&mut colors, i, t(german, p.name));
-                    if i >= half {
-                        ui.end_row();
-                    }
-                });
-                if before != (mode, colors) {
-                    self.set.mode = mode.id().into();
-                    self.set.colors = palette::ALL[colors].id.into();
-                    crate::theme::choose(ui.ctx(), mode, &self.set.colors);
-                    self.save_settings();
-                }
-            });
             if ui.checkbox(&mut self.set.check_updates, t("Beim Start nach Updates suchen", "Check for updates at start")).changed() {
                 self.save_settings();
             }
@@ -1790,6 +1803,10 @@ impl App {
     fn keys(&mut self, ctx: &egui::Context) {
         let typing = ctx.wants_keyboard_input();
         let (up, down, enter, f5, esc) = ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown), i.key_pressed(Key::Enter), i.key_pressed(Key::F5), i.key_pressed(Key::Escape)));
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F12)) {
+            let next = (palette::index(&self.set.colors) + 1) % palette::ALL.len();
+            self.choose_design(ctx, Mode::from_id(&self.set.mode), next);
+        }
         if ctx.input(|i| i.key_pressed(Key::F1)) {
             self.help = !self.help;
         }
@@ -2088,6 +2105,24 @@ fn head(path: &str) -> Vec<Line> {
         .enumerate()
         .map(|(i, l)| Line { number: i as u64 + 1, text: l.chars().take(400).map(|c| if c == '\t' { ' ' } else { c }).collect(), spans: vec![] })
         .collect()
+}
+
+/// The name of a design in the language of the window.
+fn design_name(p: &palette::Palette) -> &'static str {
+    let german = match p.id {
+        "graphit" => "Graphit",
+        "messgeraet" => "Messgerät",
+        "stahlblau" => "Stahlblau",
+        "monochrom" => "Monochrom",
+        "arctic" => "Arktis",
+        "harbor" => "Hafen",
+        "mint" => "Minze",
+        "blue" => "Blau",
+        "coral" => "Koralle",
+        "plum" => "Pflaume",
+        _ => p.name,
+    };
+    t(german, p.name)
 }
 
 #[cfg(test)]

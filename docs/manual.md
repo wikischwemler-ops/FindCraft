@@ -16,7 +16,10 @@ Very fast file search for Windows, written in Rust: by **content** and by **name
 | *Start page: click an example to try it.* | *Help (F1): search terms, regular expressions and keys.* |
 
 ![The same search in the dark mode](images/window-dark.png)
-*Six of the seventeen colour themes, each light and dark: Menu → Appearance.*
+*Six of the seventeen colour themes, each light and dark: button **Design**.*
+
+![The button Design](images/window-design.png)
+*Light or dark and the colours in one menu, the same in all programs.*
 
 ![The same search in the Arctic theme](images/window-arctic.png)
 *The Arctic theme, light or dark, is there to choose and not the default.*
@@ -48,7 +51,7 @@ At start FindCraft asks GitHub for a new version and offers to install it. You c
 - **Preview** with adjustable height; close it with ×, a double-click on a hit opens it again.
 - **Explorer integration**: right-click a folder or drive → "Search with FindCraft" (Windows 11: under "Show more options"). The folder icon behind a name shows the file selected in Explorer.
 - Files that exist only in the cloud are not downloaded; the status bar counts them.
-- **Light and dark** in seventeen colour themes, the same as in the other Craft programs: Menu → Appearance. "Like Windows" follows the setting of Windows. The program starts light. **One Dark Pro**, **Harbor** and **Islands** in the same menu have colours as in known editors, **Mint**, **Blue**, **Gold**, **Coral**, **Plum** and **Nova** those of GitCraft. In **Flow** a mark in front of the current row glides from row to row, except when animation effects are off in Windows. **Arctic** has a larger font and higher rows.
+- **Light and dark** in seventeen colour themes, the same as in the other Craft programs: button **Design**; `F12` takes the next one. "Like Windows" follows the setting of Windows. The program starts light. **One Dark Pro**, **Harbor** and **Islands** in the same menu have colours as in known editors, **Mint**, **Blue**, **Gold**, **Coral**, **Plum** and **Nova** those of GitCraft. In **Flow** a mark in front of the current row glides from row to row, except when animation effects are off in Windows. **Arctic** has a larger font and higher rows.
 - User interface in English, German available in the menu.
 
 Keys: Enter searches or opens, arrows, Page Up/Down, Home and End select, Ctrl+F goes to the text field and from there to the name field, F1 opens the help, F5 reads the folders again, Esc stops.
