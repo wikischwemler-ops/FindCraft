@@ -11,7 +11,7 @@ Flow, a look that moves softly, and six looks from GitCraft.
 
 0.2.8 2026-12-31
 Three more looks to choose, each light and dark.
-+ One Dark Pro, GitHub and Islands
++ One Dark Pro, Harbor and Islands
 
 0.2.7 2026-12-31
 Short ways for the mouse: the buttons stand close together on the left.
