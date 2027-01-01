@@ -93,6 +93,9 @@ impl Settings {
         if s.colors == "apple" {
             s.colors = "arctic".into(); // id of version 0.2.3
         }
+        if s.colors == "github" {
+            s.colors = "harbor".into(); // id of version 0.2.8
+        }
         s.apply();
         s
     }
