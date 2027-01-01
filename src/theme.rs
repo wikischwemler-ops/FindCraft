@@ -155,3 +155,36 @@ pub fn primary_button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Res
             .min_size(egui::vec2(104.0, H)),
     )
 }
+
+/// An entry of the menu "Design", drawn the same in all tools: a ring, with a dot when chosen.
+pub fn design_mark(ui: &mut egui::Ui, on: bool, name: &str) -> egui::Response {
+    ui.scope(|ui| {
+        let ring = egui::Stroke::new(1.2_f32, ui.visuals().text_color().gamma_multiply(0.65));
+        let dot = ui.visuals().hyperlink_color;
+        let w = &mut ui.visuals_mut().widgets;
+        for s in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active] {
+            s.bg_fill = egui::Color32::TRANSPARENT;
+            s.bg_stroke = ring;
+        }
+        let r = ui.radio(on, name);
+        if on {
+            let size = ui.spacing().icon_width;
+            let middle = egui::pos2(r.rect.left() + size / 2.0, r.rect.center().y);
+            ui.painter().circle_filled(middle, size / 4.0, dot);
+        }
+        r
+    })
+    .inner
+}
+
+/// The last entry of the menu "Design", plain like the others.
+pub fn design_next(ui: &mut egui::Ui, name: &str) -> egui::Response {
+    ui.scope(|ui| {
+        let s = &mut ui.visuals_mut().widgets.inactive;
+        s.weak_bg_fill = egui::Color32::TRANSPARENT;
+        s.bg_stroke = egui::Stroke::NONE;
+        let wide = egui::vec2(ui.available_width(), 0.0);
+        ui.add(egui::Button::new(name).shortcut_text("F12").min_size(wide))
+    })
+    .inner
+}

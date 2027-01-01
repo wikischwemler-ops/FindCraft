@@ -1,4 +1,4 @@
-# Specification of FindCraft (0.2.9)
+# Specification of FindCraft (0.2.10)
 
 Program `findcraft.exe`, command line `findc.exe`, MCP server `findcraft-mcp.exe`. Under another name replace them accordingly.
 In doubt the original files decide. Sizes are logical units (egui points), KB = 1024.
@@ -96,7 +96,9 @@ The arrangement is the same in all themes. The labels stand in front of the fiel
 **Preview:** 28 % of the height, from 50 up to 60 % of the window, grip 54×4 on top. Open, Show in Explorer, Copy, ×, then the path. Without matches the start of the file, or "No text preview."; more matches: "There are more matches."
 **Empty table:** start page "Find files by content or by name" with five clickable examples; "Searching …" with a counter; "Nothing found" with fitting reasons and "Clear filters".
 **Status bar:** hits (filtered "x of y hits"), selected, time, files read and amount, skipped ones with reason; on the right the entries of the index with its state.
-**Menu:** Read again (F5), Save list … (UTF-8 with BOM), Deutsch, Appearance (Light, Dark, Like Windows; the six themes, Arctic and the three editor looks), Check for updates at start (on), Check for updates now, version.
+**Design** (button before Menu): Light, Dark, Like Windows in one row; the seventeen themes in two columns in the order of `palette::ALL`, running down; Next design (F12, works everywhere). A click shows and keeps the choice, the menu stays open.
+
+**Menu:** Read again (F5), Save list … (UTF-8 with BOM), Deutsch, Check for updates at start (on), Check for updates now, version.
 **Keys:** Enter, Esc, F1, F5, Ctrl+F (text field, again: name field, everything marked), arrows, Page Up/Down (20 rows), Home, End, with Shift extend, Ctrl+A, Ctrl+C, Alt+C/W/R. Dropping a folder or file on the window sets "Search in".
 **Numbers:** English `1,234` and `2026-12-24 18:00`, German `1.234` and `24.12.2026 18:00`. Sizes B, KB, MB with one decimal, GB with two.
 
