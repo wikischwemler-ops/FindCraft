@@ -18,4 +18,10 @@ Very fast file search for Windows, written in Rust. It finds files by name and b
 
 Get `FindCraft-Setup-<version>.exe` from the [latest release](https://github.com/wikischwemler-ops/FindCraft/releases/latest). No administrator rights are needed.
 
+## Versions
+
+<a href="docs/versions.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/versions-dark.svg"><img src="docs/images/versions-light.svg" alt="Version line: the newest versions of FindCraft with date and changes"></picture></a>
+
+[All versions](docs/versions.md)
+
 Search terms, keys, command line, MCP and build: [manual](docs/manual.md). License: [MIT](LICENSE).
