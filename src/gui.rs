@@ -1911,7 +1911,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if let Ok(h) = frame.window_handle() {
             if let RawWindowHandle::Win32(w) = h.as_raw() {
-                self.guard.check(w.hwnd.get());
+                self.guard.check(w.hwnd.get(), ctx);
             }
         }
         // Content scales in proportion to the window.

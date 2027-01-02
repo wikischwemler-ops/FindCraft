@@ -1,9 +1,13 @@
 //! The window always opens completely inside the display (13 to 27 inch, any scaling) and is
 //! brought back inside when it lands on another display.
-use windows_sys::Win32::Foundation::{HWND, RECT};
+use eframe::egui;
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::OnceLock;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsZoomed, SetWindowPos, SystemParametersInfoW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOZORDER};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+use windows_sys::Win32::UI::WindowsAndMessaging::{CallWindowProcW, GetWindowLongPtrW, GetWindowRect, IsIconic, IsZoomed, SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, GWLP_WNDPROC, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOZORDER, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_EXITSIZEMOVE, WM_SETTINGCHANGE, WNDPROC};
 
 /// Size for which the content is designed.
 pub const DESIGN: [f32; 2] = [1280.0, 820.0];
@@ -43,16 +47,37 @@ pub fn inside(win: [i32; 4], work: [i32; 4]) -> [i32; 4] {
     [x, y, x + w, y + h]
 }
 
-/// Remembers the display; when it (or its size) changes, the window is fitted again.
+static ORIGINAL: AtomicIsize = AtomicIsize::new(0);
+static CTX: OnceLock<egui::Context> = OnceLock::new();
+
+/// egui draws no frame when the user lets go of a dragged window; without a frame nothing would be checked.
+unsafe extern "system" fn hook(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let original = std::mem::transmute::<isize, WNDPROC>(ORIGINAL.load(Ordering::Acquire));
+    let result = CallWindowProcW(original, hwnd, msg, w, l);
+    if matches!(msg, WM_EXITSIZEMOVE | WM_DPICHANGED | WM_DISPLAYCHANGE | WM_SETTINGCHANGE) {
+        if let Some(ctx) = CTX.get() {
+            ctx.request_repaint();
+        }
+    }
+    result
+}
+
+/// Remembers the display; when it, its size or its scaling changes, the window is fitted again.
 #[derive(Default)]
 pub struct Guard {
-    last: Option<(isize, [i32; 4])>,
+    last: Option<(isize, [i32; 4], u32)>,
 }
 
 impl Guard {
-    pub fn check(&mut self, hwnd: isize) {
+    /// Call in every frame.
+    pub fn check(&mut self, hwnd: isize, ctx: &egui::Context) {
         let h = hwnd as HWND;
         unsafe {
+            if CTX.set(ctx.clone()).is_ok() {
+                // On the thread of the window, so no message arrives between the two steps.
+                ORIGINAL.store(GetWindowLongPtrW(h, GWLP_WNDPROC), Ordering::Release);
+                SetWindowLongPtrW(h, GWLP_WNDPROC, hook as *const () as isize);
+            }
             if IsIconic(h) != 0 || IsZoomed(h) != 0 {
                 return;
             }
@@ -64,9 +89,13 @@ impl Guard {
                 return;
             }
             let work = [mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom];
-            let now = (mon as isize, work);
+            // Windows resizes the window for the new scaling only after it has arrived there.
+            let now = (mon as isize, work, GetDpiForWindow(h));
             if self.last == Some(now) {
                 return;
+            }
+            if self.last.is_some() && GetAsyncKeyState(i32::from(VK_LBUTTON)) < 0 {
+                return; // still being dragged, the end of it is reported
             }
             let win = [r.left, r.top, r.right, r.bottom];
             let to = inside(win, work);
