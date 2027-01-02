@@ -3,6 +3,10 @@
 # then the changes: "+" new, "~" changed, "!" fixed.
 # After a change run: python tools/make_version_line.py
 
+0.2.12 2027-01-02
+The window stays visible on displays with different scaling.
+! Dragged to a display with another scaling, the window comes back completely into view
+
 0.2.11 2027-01-01
 Updates in one place: WikiHub shows them for all programs.
 + Works with WikiHub, which shows the updates of all programs

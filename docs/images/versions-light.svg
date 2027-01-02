@@ -1,45 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 531" width="880" height="531" font-family="'Segoe UI', system-ui, -apple-system, 'Noto Sans', Helvetica, Arial, sans-serif"><title>The newest versions of FindCraft</title>
-<path d="M134 26V442" stroke="#d1d9e0" stroke-width="2"/><circle cx="134" cy="26" r="6" fill="#0969da"/><circle cx="134" cy="212" r="6" fill="#59636e"/><circle cx="134" cy="327" r="6" fill="#59636e"/><circle cx="134" cy="442" r="6" fill="#59636e"/>
-<text x="110" y="33" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.11</text>
-<text x="110" y="55" font-size="14" fill="#59636e" text-anchor="end">Jan 1, 2027</text>
+<path d="M134 26V442" stroke="#d1d9e0" stroke-width="2"/><circle cx="134" cy="26" r="6" fill="#0969da"/><circle cx="134" cy="173" r="6" fill="#59636e"/><circle cx="134" cy="327" r="6" fill="#59636e"/><circle cx="134" cy="442" r="6" fill="#59636e"/>
+<text x="110" y="33" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.12</text>
+<text x="110" y="55" font-size="14" fill="#59636e" text-anchor="end">Jan 2, 2027</text>
 <rect x="160" y="14" width="60" height="24" rx="12" fill="#ddf4ff"/>
 <text x="190" y="31" font-size="14" fill="#0969da" font-weight="600" text-anchor="middle">Latest</text>
-<text x="160" y="64" font-size="16" fill="#1f2328">Updates in one place: WikiHub shows them for all programs.</text>
-<rect x="160.5" y="81.5" width="459" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="175" cy="95.5" r="4" fill="#1a7f37"/>
-<text x="186" y="100.5" font-size="14" fill="#1f2328">Works with WikiHub, which shows the updates of all programs</text>
-<rect x="160.5" y="120.5" width="426" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="175" cy="134.5" r="4" fill="#0969da"/>
-<text x="186" y="139.5" font-size="14" fill="#1f2328">Does not look for updates on its own while WikiHub does</text>
-<text x="160" y="172" font-size="14" fill="#59636e">New 1 · Changed 1</text>
-<text x="110" y="219" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.10</text>
-<text x="110" y="241" font-size="14" fill="#59636e" text-anchor="end">Jan 1, 2027</text>
-<text x="160" y="218" font-size="16" fill="#1f2328">One menu, Design, for light, dark and all colours, the same in every program.</text>
-<rect x="160.5" y="235.5" width="265" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="175" cy="249.5" r="4" fill="#1a7f37"/>
-<text x="186" y="254.5" font-size="14" fill="#1f2328">Menu Design in the main window</text>
-<rect x="433.5" y="235.5" width="194" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="448" cy="249.5" r="4" fill="#1a7f37"/>
-<text x="459" y="254.5" font-size="14" fill="#1f2328">F12 for the next design</text>
-<text x="160" y="287" font-size="14" fill="#59636e">New 2</text>
-<text x="110" y="334" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.9</text>
+<text x="160" y="64" font-size="16" fill="#1f2328">The window stays visible on displays with different scaling.</text>
+<rect x="160.5" y="81.5" width="630" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="175" cy="95.5" r="4" fill="#9a6700"/>
+<text x="186" y="100.5" font-size="14" fill="#1f2328">Dragged to a display with another scaling, the window comes back completely into view</text>
+<text x="160" y="133" font-size="14" fill="#59636e">Fixed 1</text>
+<text x="110" y="180" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.11</text>
+<text x="110" y="202" font-size="14" fill="#59636e" text-anchor="end">Jan 1, 2027</text>
+<text x="160" y="179" font-size="16" fill="#1f2328">Updates in one place: WikiHub shows them for all programs.</text>
+<rect x="160.5" y="196.5" width="458" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="175" cy="210.5" r="4" fill="#1a7f37"/>
+<text x="186" y="215.5" font-size="14" fill="#1f2328">Works with WikiHub, which shows the updates of all programs</text>
+<rect x="160.5" y="235.5" width="425" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="175" cy="249.5" r="4" fill="#0969da"/>
+<text x="186" y="254.5" font-size="14" fill="#1f2328">Does not look for updates on its own while WikiHub does</text>
+<text x="160" y="287" font-size="14" fill="#59636e">New 1 · Changed 1</text>
+<text x="110" y="334" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.10</text>
 <text x="110" y="356" font-size="14" fill="#59636e" text-anchor="end">Jan 1, 2027</text>
-<text x="160" y="333" font-size="16" fill="#1f2328">Flow, a look that moves softly, and six looks from GitCraft.</text>
-<rect x="160.5" y="350.5" width="107" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="160" y="333" font-size="16" fill="#1f2328">One menu, Design, for light, dark and all colours, the same in every program.</text>
+<rect x="160.5" y="350.5" width="264" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
 <circle cx="175" cy="364.5" r="4" fill="#1a7f37"/>
-<text x="186" y="369.5" font-size="14" fill="#1f2328">Look Flow</text>
-<rect x="275.5" y="350.5" width="300" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="290" cy="364.5" r="4" fill="#1a7f37"/>
-<text x="301" y="369.5" font-size="14" fill="#1f2328">Mint, Blue, Gold, Coral, Plum and Nova</text>
-<rect x="583.5" y="350.5" width="269" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
-<circle cx="598" cy="364.5" r="4" fill="#0969da"/>
-<text x="609" y="369.5" font-size="14" fill="#1f2328">Menu Appearance in two columns</text>
-<text x="160" y="402" font-size="14" fill="#59636e">New 2 · Changed 1</text>
-<text x="110" y="449" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.8</text>
-<text x="110" y="471" font-size="14" fill="#59636e" text-anchor="end">Dec 31, 2026</text>
-<text x="160" y="448" font-size="16" fill="#1f2328">Three more looks to choose, each light and dark.</text>
-<rect x="160.5" y="465.5" width="264" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="186" y="369.5" font-size="14" fill="#1f2328">Menu Design in the main window</text>
+<rect x="432.5" y="350.5" width="193" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="447" cy="364.5" r="4" fill="#1a7f37"/>
+<text x="458" y="369.5" font-size="14" fill="#1f2328">F12 for the next design</text>
+<text x="160" y="402" font-size="14" fill="#59636e">New 2</text>
+<text x="110" y="449" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.2.9</text>
+<text x="110" y="471" font-size="14" fill="#59636e" text-anchor="end">Jan 1, 2027</text>
+<text x="160" y="448" font-size="16" fill="#1f2328">Flow, a look that moves softly, and six looks from GitCraft.</text>
+<rect x="160.5" y="465.5" width="107" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
 <circle cx="175" cy="479.5" r="4" fill="#1a7f37"/>
-<text x="186" y="484.5" font-size="14" fill="#1f2328">One Dark Pro, Harbor and Islands</text>
-<text x="160" y="517" font-size="14" fill="#59636e">New 1</text>
+<text x="186" y="484.5" font-size="14" fill="#1f2328">Look Flow</text>
+<rect x="275.5" y="465.5" width="299" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="290" cy="479.5" r="4" fill="#1a7f37"/>
+<text x="301" y="484.5" font-size="14" fill="#1f2328">Mint, Blue, Gold, Coral, Plum and Nova</text>
+<rect x="582.5" y="465.5" width="269" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="597" cy="479.5" r="4" fill="#0969da"/>
+<text x="608" y="484.5" font-size="14" fill="#1f2328">Menu Appearance in two columns</text>
+<text x="160" y="517" font-size="14" fill="#59636e">New 2 · Changed 1</text>
 </svg>
